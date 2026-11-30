@@ -32,9 +32,11 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
   const detailsId = `${id}-details`;
   const running = timer.state === "loaded" && timer.status.running !== null;
   // A question that no longer fits (the counter changed elsewhere, e.g. at the
-  // day end) is dropped: "start" only while stopped, "stop" only while running.
+  // day end) is forgotten, so it cannot come back: "start" fits only while
+  // stopped, "stop" only while running.
   const pending =
     asked && timer.state === "loaded" && (asked.action === "stop") === running ? asked : null;
+  if (asked && !pending) setPending(null);
 
   // Focus "Anuluj" and give up after a while. However the question closes, focus
   // goes back to START/STOP unless the user has already put it somewhere else.
@@ -52,6 +54,21 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
     };
   }, [pending]);
 
+  // Set by "Spróbuj ponownie" and spent on the next counter state, its answer.
+  const retried = useRef(false);
+  useEffect(() => {
+    if (!retried.current) return;
+    retried.current = false;
+    // The retry buttons are gone with the error: don't leave focus on the body.
+    if (timer.state === "loaded" && document.activeElement === document.body) {
+      toggleRef.current?.focus({ preventScroll: true });
+    }
+  }, [timer]);
+  const retryByUser = () => {
+    retried.current = true;
+    retry();
+  };
+
   const closeQuestion = useCallback(() => setPending(null), []);
   const dismissError = useCallback(
     () => setShownError((shown) => ({ ...shown, dismissed: true })),
@@ -68,6 +85,8 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
   // START/STOP itself closes the open question, so a double click cancels.
   const toggleQuestion = () => {
     if (busy) return;
+    // Asking puts an earlier action error away for good; only a new one shows.
+    if (!pending) dismissError();
     setPending(pending ? null : { action: running ? "stop" : "start", at: Date.now() });
   };
 
@@ -119,7 +138,7 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
                 {timer.lastOkAt !== null && ` (ostatnio OK ${formatClock(timer.lastOkAt)})`}
               </span>
               <div className="dn-timer-bubble-actions">
-                <Button size="sm" onClick={retry}>
+                <Button size="sm" onClick={retryByUser}>
                   Spróbuj ponownie
                 </Button>
               </div>
@@ -133,7 +152,7 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
           iconOnly
           aria-label="Spróbuj ponownie"
           title="Spróbuj ponownie"
-          onClick={retry}
+          onClick={retryByUser}
         />
       </div>
     );

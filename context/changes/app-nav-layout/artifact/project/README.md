@@ -25,7 +25,7 @@ Konsola to ciemny, gęsty interfejs Day Navigatora — osobistej aplikacji Windo
 
 - Dwie rodziny: `sans` (IBM Plex Sans) dla treści, `mono` (JetBrains Mono) dla wszystkiego, co jest liczbą, numerem, godziną, kodem lub stanem. Obie dołączone lokalnie jako woff2 (licencja OFL), bez sieci: IBM Plex Sans 400/500/600, JetBrains Mono 400/500/700 — lista w tokenach (`type.fonts`).
 - Cyfry zawsze tabelaryczne (`font-variant-numeric: tabular-nums`).
-- Skala: `view-title` raz na widok, `panel-title` w nagłówkach paneli, `item` dla tytułów pozycji, `body` bazowo, `meta` podpisy, `label-caps` etykiety kafli i kolumn. Liczby: `clock`, `stat`, `code`, `chip`, `brand`.
+- Skala: `view-title` raz na widok, `panel-title` w nagłówkach paneli, `item` dla tytułów pozycji, `body` bazowo, `meta` podpisy, `label-caps` etykiety kafli i kolumn. Liczby: `clock`, `stat`, `code`, `kbd`, `chip`, `brand`.
 
 ## Układ i gęstość
 

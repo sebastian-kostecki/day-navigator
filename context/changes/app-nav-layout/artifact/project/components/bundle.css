@@ -109,8 +109,12 @@ a:hover {
    conditions cannot read custom properties. They are header widths;
    WorkTimerHeader.css repeats the narrow one. */
 
-/* Middle: only the active tab keeps its label. */
+/* Middle: tighter gaps, only the active tab keeps its label. */
 @container dn-header (width < 1200px) {
+  .dn-header-bar {
+    gap: var(--space-4);
+  }
+
   .dn-nav-item:not(.is-active) .dn-nav-key,
   .dn-nav-item:not(.is-active) .dn-nav-digit + .dn-nav-label {
     display: none;
@@ -647,6 +651,7 @@ label.dn-row-title {
   box-sizing: border-box;
   width: max-content;
   max-width: min(360px, calc(100vw - 2 * var(--space-5)));
+  overflow-wrap: anywhere;
   padding: var(--space-3);
   border: 1px solid;
   border-radius: var(--radius-lg);

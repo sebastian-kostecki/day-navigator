@@ -38,7 +38,11 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Escape inside a dialog belongs to it, unless the bubble is in there too.
+      const dialog = event.target instanceof Element ? event.target.closest("dialog[open]") : null;
+      if (dialog && !dialog.contains(ref.current)) return;
+      onClose();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;

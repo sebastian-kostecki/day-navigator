@@ -6,6 +6,7 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(360px, calc(100vw - 2 * var(--space-5)));
+  overflow-wrap: anywhere;
   padding: var(--space-3);
   border: 1px solid;
   border-radius: var(--radius-lg);

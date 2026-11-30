@@ -65,3 +65,19 @@ Throwaway harness in the session scratchpad (`tokens.json` variables, `bundle.cs
 ## Fixed after the first publish (asked by the user)
 
 - `components/Notice/README.md`, the brand book's "Komunikaty" section and the `compact` comment in `components/index.d.ts` no longer say a compact `Notice` is used in the header (published in `1796050599-aab6`, then the index). `src/components/Notice/Notice.tsx:27` still has the old comment.
+
+## Review fixes (not published)
+
+Edited in the working copy after the implementation review (`reviews/impl-review.md`, F1-F8), CRLF kept. The live artifact does not have these yet; `design-system.json` is unchanged. Compare with the live files before publishing (the hash base above predates the first publish).
+
+| target file (under `project/`) | change |
+|---|---|
+| `components/bundle.css` | middle step: bar gap `space-4`; `.dn-popover` gets `overflow-wrap: anywhere` |
+| `components/bundle.js` | `Popover` ignores Escape that is already handled or belongs to an open dialog |
+| `components/index.d.ts` | `AppHeader.children` comment |
+| `components/AppHeader/README.md` | middle-step gap, a stale question is forgotten, opening a question puts the action error away |
+| `components/AppHeader/preview.html` | the live frame forgets a stale question |
+| `components/Popover/README.md` | Escape rule |
+| `README.md` | `kbd` in the number styles ("Typografia") |
+
+The old `compact` comment in `src/components/Notice/Notice.tsx` (see above) is fixed.

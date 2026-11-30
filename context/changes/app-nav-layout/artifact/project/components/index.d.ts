@@ -61,7 +61,7 @@ export type AppHeaderProps = {
   /** key: the shortcut shown before the label ("1"…"6"), also set as aria-keyshortcuts. */
   items: { id: string; label: string; active: boolean; key?: string }[];
   onSelect: (id: string) => void;
-  /** Right-hand slot (the work-time counter). */
+  /** Right-hand slot: the work-time counter, the break indicator and settings. */
   children?: ReactNode;
 };
 

@@ -1,7 +1,7 @@
 ---
 change_id: app-nav-layout
 title: App nav layout
-status: implemented
+status: impl_reviewed
 created: 2026-11-30
 updated: 2026-11-30
 archived_at: null

@@ -85,6 +85,7 @@
     var toggleRef = React.useRef(null);
     var cancelRef = React.useRef(null);
     var pending = asked && (asked.action === 'stop') === running ? asked : null;
+    if (asked && !pending) setAsked(null);
 
     React.useEffect(function () {
       if (!pending) return;

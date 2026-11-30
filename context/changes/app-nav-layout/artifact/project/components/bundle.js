@@ -458,7 +458,11 @@
       function () {
         if (!open) return undefined;
         function onKeyDown(e) {
-          if (e.key === 'Escape' && onClose) onClose();
+          if (e.key !== 'Escape' || e.defaultPrevented) return;
+          /* Escape inside a dialog belongs to it, unless the bubble is in there too. */
+          var dialog = e.target instanceof Element ? e.target.closest('dialog[open]') : null;
+          if (dialog && !dialog.contains(ref.current)) return;
+          if (onClose) onClose();
         }
         function onPointerDown(e) {
           if (ref.current && ref.current.contains(e.target)) return;

@@ -77,8 +77,12 @@
    conditions cannot read custom properties. They are header widths;
    WorkTimerHeader.css repeats the narrow one. */
 
-/* Middle: only the active tab keeps its label. */
+/* Middle: tighter gaps, only the active tab keeps its label. */
 @container dn-header (width < 1200px) {
+  .dn-header-bar {
+    gap: var(--space-4);
+  }
+
   .dn-nav-item:not(.is-active) .dn-nav-key,
   .dn-nav-item:not(.is-active) .dn-nav-digit + .dn-nav-label {
     display: none;

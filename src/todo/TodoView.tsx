@@ -12,7 +12,7 @@ import {
   type SourceKind,
 } from "../components";
 import { ErrorState } from "../components/ErrorState";
-import { openGitlabItem } from "../gitlab/api";
+import { issueNoteErrorMessage, openGitlabItem, openIssueNote } from "../gitlab/api";
 import { openGithubIssue } from "../github/api";
 import type { GithubIssue } from "../github/types";
 import { useGithub } from "../github/useGithub";
@@ -185,6 +185,16 @@ export default function TodoView() {
     setBusy(false);
   }
 
+  /** Opens a GitLab issue's note; a failure becomes the view's error notice. */
+  async function openNote(reference: string): Promise<string | null> {
+    try {
+      await openIssueNote(reference);
+      return null;
+    } catch (e) {
+      return issueNoteErrorMessage(e);
+    }
+  }
+
   const summary: ReactNode = (
     <>
       <StatStrip items={summaryStats({ timer, nowMs, month, health, healthError })} />
@@ -289,6 +299,8 @@ export default function TodoView() {
     const title = entry.title;
     const url = entry.kind === "own" ? null : entry.webUrl;
     const openUrl = entry.kind === "github" ? openGithubIssue : openGitlabItem;
+    // A GitLab issue's title opens its local note; the web page gets its own button.
+    const noteRef = entry.kind === "gitlab" && entry.itemKind === "issue" ? entry.reference : null;
     const source: SourceKind = entry.kind === "own" ? "my" : entry.kind === "github" ? "gh" : "gl";
 
     const flags: RowFlag[] = [];
@@ -322,7 +334,16 @@ export default function TodoView() {
         source={source}
         refId={entry.kind === "own" ? SPACE_REF[entry.space] : shortRef(entry.reference)}
         title={
-          url ? (
+          noteRef !== null ? (
+            <button
+              type="button"
+              className="link-button"
+              title={entry.kind === "own" ? undefined : entry.reference}
+              onClick={() => void act(() => openNote(noteRef))}
+            >
+              {title}
+            </button>
+          ) : url ? (
             <button
               type="button"
               className="link-button"
@@ -349,6 +370,17 @@ export default function TodoView() {
           ) : undefined
         }
       >
+        {noteRef !== null && url && (
+          <Button
+            variant="quiet"
+            size="sm"
+            iconOnly
+            icon="external"
+            aria-label={`Otwórz w GitLabie: ${title}`}
+            title="Otwórz w GitLabie"
+            onClick={() => void openGitlabItem(url)}
+          />
+        )}
         <Button
           variant="quiet"
           size="sm"

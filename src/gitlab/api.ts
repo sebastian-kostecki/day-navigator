@@ -1,7 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { storeErrorMessage } from "../components/storeError";
-import type { GitlabSnapshot, GitlabViewState, HiddenIssueError, ItemKind } from "./types";
+import type {
+  GitlabSnapshot,
+  GitlabViewState,
+  HiddenIssueError,
+  IssueNoteError,
+  ItemKind,
+} from "./types";
 
 export function getGitlabSnapshot(): Promise<GitlabSnapshot> {
   return invoke<GitlabSnapshot>("gitlab_snapshot");
@@ -20,6 +26,51 @@ export function markGitlabSeen(): Promise<void> {
 /** Opens an item in the default browser. */
 export function openGitlabItem(url: string): Promise<void> {
   return openUrl(url);
+}
+
+/** Opens the local note of a GitLab issue in Obsidian, creating a missing one. A failure rejects with `IssueNoteError`. */
+export function openIssueNote(reference: string): Promise<void> {
+  return invoke<void>("open_issue_note", { reference });
+}
+
+function asIssueNoteError(e: unknown): IssueNoteError | null {
+  if (typeof e === "object" && e !== null && "kind" in e) {
+    return e as IssueNoteError;
+  }
+  return null;
+}
+
+/** True when the note cannot open because the "Notatki" settings are missing. */
+export function isIssueNoteNotConfigured(e: unknown): boolean {
+  return asIssueNoteError(e)?.kind === "NotConfigured";
+}
+
+/** Polish message for anything thrown by `openIssueNote`. */
+export function issueNoteErrorMessage(e: unknown): string {
+  const err = asIssueNoteError(e);
+  if (!err) return `Nieoczekiwany błąd: ${String(e)}`;
+  switch (err.kind) {
+    case "NotConfigured":
+      return "Notatki nie są skonfigurowane";
+    case "InvalidSettings":
+      return "Ustawienia notatek są nieprawidłowe";
+    case "FolderMissing":
+      return "Folder notatek nie istnieje";
+    case "ListUnavailable":
+      return "Lista GitLaba jeszcze się nie wczytała";
+    case "NotInList":
+      return "Zgłoszenia nie ma na bieżącej liście GitLaba";
+    case "InvalidName":
+      return "Wzór nie daje poprawnej nazwy pliku dla tego zgłoszenia";
+    case "AmbiguousNote":
+      return "Kilka notatek pasuje do tego zgłoszenia";
+    case "CreateFailed":
+      return "Nie udało się utworzyć notatki";
+    case "OpenFailed":
+      return "Nie udało się otworzyć Obsidiana";
+    default:
+      return `Nieoczekiwany błąd (${(err as { kind: string }).kind})`;
+  }
 }
 
 /** Hides an issue of the current list; the new snapshot arrives as a `gitlab-changed` event. */

@@ -8,6 +8,9 @@ import {
   hideGitlabIssue,
   hideGitlabMergeRequest,
   isHiddenIssueStale,
+  isIssueNoteNotConfigured,
+  issueNoteErrorMessage,
+  openIssueNote,
   refreshGitlab,
   unhideGitlabIssue,
   unhideGitlabMergeRequest,
@@ -46,6 +49,8 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
   // success changes no local list; a failure becomes an inline notice that
   // lasts until the next action or the next finished round.
   const [actionError, setActionError] = useState<string | null>(null);
+  // True while `actionError` is the "notes not configured" failure of `openNote`.
+  const [noteNotConfigured, setNoteNotConfigured] = useState(false);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // Bumped by `retry` to re-run the subscribe-and-load effect.
   const [attempt, setAttempt] = useState(0);
@@ -64,7 +69,10 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
       if (cancelled) return;
       setLoadError(null);
       // A finished round replaces the list the failed action was based on.
-      if (!e.payload.refreshing) setActionError(null);
+      if (!e.payload.refreshing) {
+        setActionError(null);
+        setNoteNotConfigured(false);
+      }
       accept(e.payload);
     })
       .then((fn) => {
@@ -114,6 +122,7 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
     async (kind: ItemKind, id: number, run: (id: number) => Promise<void>) => {
       const key = busyKey(kind, id);
       setActionError(null);
+      setNoteNotConfigured(false);
       setBusy((b) => new Set(b).add(key));
       try {
         await run(id);
@@ -132,6 +141,18 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
     [refresh],
   );
 
+  /** Opens the issue's note in Obsidian. A failure becomes `actionError`; no busy mark, no refresh. */
+  const openNote = useCallback(async (reference: string) => {
+    setActionError(null);
+    setNoteNotConfigured(false);
+    try {
+      await openIssueNote(reference);
+    } catch (e) {
+      setActionError(issueNoteErrorMessage(e));
+      setNoteNotConfigured(isIssueNoteNotConfigured(e));
+    }
+  }, []);
+
   const hide = useCallback((kind: ItemKind, id: number) => act(kind, id, HIDE[kind]), [act]);
   const unhide = useCallback((kind: ItemKind, id: number) => act(kind, id, UNHIDE[kind]), [act]);
   const dismiss = useCallback((kind: ItemKind, id: number) => act(kind, id, DISMISS[kind]), [act]);
@@ -143,6 +164,8 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
     refreshError,
     retry,
     actionError,
+    noteNotConfigured,
+    openNote,
     busy,
     hide,
     unhide,

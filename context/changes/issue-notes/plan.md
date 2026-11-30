@@ -397,26 +397,26 @@ None. The block is optional, and older settings files load unchanged.
 
 #### Automated
 
-- [x] 2.1 rules.rs unit tests pass
-- [x] 2.2 ensure_note tests on temporary folders pass
-- [x] 2.3 Command-level lookup tests pass
-- [x] 2.4 cargo fmt, clippy and test pass
+- [x] 2.1 rules.rs unit tests pass — b03f905
+- [x] 2.2 ensure_note tests on temporary folders pass — b03f905
+- [x] 2.3 Command-level lookup tests pass — b03f905
+- [x] 2.4 cargo fmt, clippy and test pass — b03f905
 
 #### Manual
 
-- [x] 2.5 Command creates a missing note once and opens it in the right Obsidian vault
+- [x] 2.5 Command creates a missing note once and opens it in the right Obsidian vault — b03f905
 
 ### Phase 3: UI in GitLab and To do
 
 #### Automated
 
-- [ ] 3.1 npm lint, format:check and build pass
-- [ ] 3.2 cargo test still passes
+- [x] 3.1 npm lint, format:check and build pass
+- [x] 3.2 cargo test still passes
 
 #### Manual
 
-- [ ] 3.3 GitLab view: title opens or creates the note (closed section too), external button opens the web page, MRs unchanged
-- [ ] 3.4 To do: GitLab issue entry opens the note, entry off the list opens only an existing note
-- [ ] 3.5 Not configured and missing folder show their messages and create nothing
-- [ ] 3.6 App log carries no title, path or vault name
-- [ ] 3.7 Built app shows no CSP violation
+- [x] 3.3 GitLab view: title opens or creates the note (closed section too), external button opens the web page, MRs unchanged
+- [x] 3.4 To do: GitLab issue entry opens the note, entry off the list opens only an existing note
+- [x] 3.5 Not configured and missing folder show their messages and create nothing
+- [x] 3.6 App log carries no title, path or vault name
+- [x] 3.7 Built app shows no CSP violation

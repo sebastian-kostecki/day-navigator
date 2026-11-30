@@ -196,6 +196,7 @@ a:hover {
 .clock,
 .stat,
 .code,
+.kbd,
 .chip,
 .brand {
   font-family: var(--font-mono);
@@ -216,6 +217,12 @@ a:hover {
 
 .code {
   font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.kbd {
+  font-size: 11px;
   line-height: 16px;
   font-weight: 400;
 }

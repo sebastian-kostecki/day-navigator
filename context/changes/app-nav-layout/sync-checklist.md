@@ -3,7 +3,7 @@
 - Artifact: https://claude.ai/artifact/RAuK11sMerfzyBMr2gkiYY (type "Design System")
 - Base version read: `1795862090-7262`
 - Working copy: `context/changes/app-nav-layout/artifact/project/` (only changed and new files, plus `design-system.json`). Files were downloaded with CRLF line endings and edited keeping them.
-- **Not published: waiting for the user's yes.**
+- **Published 2026-11-30 after the user's yes:** files in version `1796050453-d8b4`, then the index in `1796050472-3613`. Read back: file listing (85 files, both `Popover` files new) and index. The cards on the live page were not looked at (row 5.4).
 
 ## Hash base (sha256 of each pulled file as read)
 
@@ -26,26 +26,26 @@ Compare with the live file before publishing. With `core.autocrlf=true` a checko
 
 ## Items
 
-Status: `local` = done in the working copy, not published.
+Status: `published` = live in the artifact.
 
 | # | item | code source | target file | change | status |
 |---|------|-------------|-------------|--------|--------|
-| 1 | AppHeader rules | `src/components/AppHeader/AppHeader.tsx`, `AppHeader.css`, `src/worktime/WorkTimerHeader.tsx`, `src/breaks/BreakIndicator.tsx` | `components/AppHeader/README.md` | one row, three steps (1200 / 900 px), break indicator, settings, question and errors in `Popover`; wrapping sentence removed | local |
-| 2 | AppHeader preview | same, `src/kitchen/HeaderKitchen.tsx` | `components/AppHeader/preview.html` | 1280, 1024 and 800 px; running, question, action error, counter error chip, paused break; invented data | local |
-| 3 | Popover card (new) | `src/components/Popover/Popover.tsx`, `Popover.css` | `components/Popover/README.md`, `preview.html` | neutral and error tones, group "Komunikaty" | local |
-| 4 | Pause icon card | `src/components/Icon/Icon.tsx` | `components/Icon/README.md`, `preview.html` | `pause` added to the name list | local |
-| 5 | Bundle runtime | `AppHeader.tsx`, `Popover.tsx`, `Icon.tsx` | `components/bundle.js` | AppHeader markup, new `Popover`, `pause` path, header component list | local |
-| 6 | Bundle styles | `AppHeader.css`, `Popover.css`, `src/worktime/WorkTimerHeader.css`, `src/styles/tokens.css` | `components/bundle.css` | AppHeader and Popover sections verbatim; the counter's preview styles (needed by item 2) replaced verbatim; `.kbd` in the mono family group | local |
-| 7 | Types | `Popover.tsx`, `Icon.tsx` | `components/index.d.ts` | `PopoverProps`, `pause` in `IconName`, `DayNav.Popover` | local |
-| 8 | Text style `.kbd` | `src/styles/tokens.css` | `tokens.json` | style `kbd` (mono, 11px/16px, 400) after `code` | local |
-| 9 | Brand book | items 1, 3, 4 | `README.md` | "Nawigacja i licznik" rewritten (one row, `Popover` as the non-modal pattern); `pause` in "Ikony"; `Popover` in "Komponenty" (21) | local |
-| 10 | Index | | `design-system.json` | `lastChange` only | local |
+| 1 | AppHeader rules | `src/components/AppHeader/AppHeader.tsx`, `AppHeader.css`, `src/worktime/WorkTimerHeader.tsx`, `src/breaks/BreakIndicator.tsx` | `components/AppHeader/README.md` | one row, three steps (1200 / 900 px), break indicator, settings, question and errors in `Popover`; wrapping sentence removed | published |
+| 2 | AppHeader preview | same, `src/kitchen/HeaderKitchen.tsx` | `components/AppHeader/preview.html` | 1280, 1024 and 800 px; running, question, action error, counter error chip, paused break; invented data | published |
+| 3 | Popover card (new) | `src/components/Popover/Popover.tsx`, `Popover.css` | `components/Popover/README.md`, `preview.html` | neutral and error tones, group "Komunikaty" | published |
+| 4 | Pause icon card | `src/components/Icon/Icon.tsx` | `components/Icon/README.md`, `preview.html` | `pause` added to the name list | published |
+| 5 | Bundle runtime | `AppHeader.tsx`, `Popover.tsx`, `Icon.tsx` | `components/bundle.js` | AppHeader markup, new `Popover`, `pause` path, header component list | published |
+| 6 | Bundle styles | `AppHeader.css`, `Popover.css`, `src/worktime/WorkTimerHeader.css`, `src/styles/tokens.css` | `components/bundle.css` | AppHeader and Popover sections verbatim; the counter's preview styles (needed by item 2) replaced verbatim; `.kbd` in the mono family group | published |
+| 7 | Types | `Popover.tsx`, `Icon.tsx` | `components/index.d.ts` | `PopoverProps`, `pause` in `IconName`, `DayNav.Popover` | published |
+| 8 | Text style `.kbd` | `src/styles/tokens.css` | `tokens.json` | style `kbd` (mono, 11px/16px, 400) after `code` | published |
+| 9 | Brand book | items 1, 3, 4 | `README.md` | "Nawigacja i licznik" rewritten (one row, `Popover` as the non-modal pattern); `pause` in "Ikony"; `Popover` in "Komponenty" (21) | published |
+| 10 | Index | | `design-system.json` | `lastChange` only | published |
 
 ## Files to publish
 
 `project/README.md`, `project/tokens.json`, `project/components/bundle.js`, `project/components/bundle.css`, `project/components/index.d.ts`, `project/components/AppHeader/README.md`, `project/components/AppHeader/preview.html`, `project/components/Icon/README.md`, `project/components/Icon/preview.html`, `project/components/Popover/README.md`, `project/components/Popover/preview.html`, and last `project/design-system.json`.
 
-## Publish order (only after the user's yes)
+## Publish order (done)
 
 Adapted from `context/archive/2026-11-24-design-system-artifact-sync/plan.md`; this change has no SVG uploads and no fonts.
 

@@ -56,6 +56,7 @@ fn all_validators(block: &Value) -> Vec<(&'static str, Result<(), Vec<FieldError
         ("autostart", validate_autostart(block).map(drop)),
         ("notices", validate_notices(block).map(drop)),
         ("breaks", validate_breaks(block).map(drop)),
+        ("issueNotes", validate_issue_notes(block).map(drop)),
     ]
 }
 
@@ -223,6 +224,135 @@ fn breaks_report_every_bad_field() {
             at("breaks.longEvery"),
             at("breaks.microEveryMinutes")
         ]
+    );
+}
+
+const NOTES_FOLDER: &str = "C:\\Notes\\Issues";
+
+fn notes_block(folder: &str, file_name: &str) -> Value {
+    json!({"folder": folder, "fileName": file_name})
+}
+
+#[test]
+fn issue_notes_accept_a_good_block() {
+    for (folder, pattern) in [
+        (NOTES_FOLDER, "{iid} {title}"),
+        ("C:/Notes/Issues", "{iid}"),
+        ("D:\\Notes", "{project}-{iid}"),
+        ("\\\\invented-server\\notes", "{title}"),
+        (NOTES_FOLDER, "Issue {iid} - {project} ({title})"),
+    ] {
+        let settings = validate_issue_notes(&notes_block(folder, pattern))
+            .unwrap()
+            .unwrap();
+        assert_eq!(settings.folder, PathBuf::from(folder));
+        assert_eq!(settings.file_name, pattern);
+    }
+    assert_eq!(validate_issue_notes(&Value::Null), Ok(None));
+    let shown = format!(
+        "{:?}",
+        validate_issue_notes(&notes_block(NOTES_FOLDER, "{iid}")).unwrap()
+    );
+    assert!(!shown.contains("C:") && !shown.contains("{iid}"), "{shown}");
+}
+
+#[test]
+fn issue_notes_refuse_a_bad_folder() {
+    for folder in [
+        "Notes\\Issues",
+        "..\\Notes",
+        "C:Notes",
+        "C:",
+        "\\Notes",
+        "\\\\",
+        "\\\\?\\C:\\Notes",
+        "",
+        "   ",
+        "C:\\Notes\u{7}",
+    ] {
+        let block = notes_block(folder, "{iid}");
+        assert_eq!(
+            places(validate_issue_notes(&block)),
+            [at("issueNotes.folder")],
+            "{folder:?}"
+        );
+    }
+    let block = json!({"folder": 5, "fileName": "{iid}"});
+    assert_eq!(
+        places(validate_issue_notes(&block)),
+        [at("issueNotes.folder")]
+    );
+}
+
+#[test]
+fn issue_notes_refuse_a_bad_pattern() {
+    let too_long = format!("{{iid}}{}", "a".repeat(120));
+    let longest = format!("{{iid}}{}", "a".repeat(115));
+    assert_eq!(longest.chars().count(), 120);
+    assert!(validate_issue_notes(&notes_block(NOTES_FOLDER, &longest)).is_ok());
+    for pattern in [
+        "",
+        "note",
+        "{project}",
+        "{iid",
+        "{unknown} {iid}",
+        "{iid} {Title}",
+        "{{iid}}",
+        "{iid}}",
+        "{iid}\\{title}",
+        "{iid}/{title}",
+        "{iid}: {title}",
+        "{iid}*",
+        "{iid}?",
+        "{iid}\"",
+        "{iid}<",
+        "{iid}>",
+        "{iid}|",
+        "{iid}\u{7}",
+        "{iid}.md",
+        "{iid} {title}.MD",
+        too_long.as_str(),
+    ] {
+        let block = notes_block(NOTES_FOLDER, pattern);
+        assert_eq!(
+            places(validate_issue_notes(&block)),
+            [at("issueNotes.fileName")],
+            "{pattern:?}"
+        );
+    }
+    let block = json!({"folder": NOTES_FOLDER, "fileName": 5});
+    assert_eq!(
+        places(validate_issue_notes(&block)),
+        [at("issueNotes.fileName")]
+    );
+}
+
+#[test]
+fn issue_notes_with_exactly_one_field_missing_or_empty_report_that_field() {
+    assert_eq!(
+        places(validate_issue_notes(&json!({"folder": NOTES_FOLDER}))),
+        [at("issueNotes.fileName")]
+    );
+    assert_eq!(
+        places(validate_issue_notes(&json!({"fileName": "{iid}"}))),
+        [at("issueNotes.folder")]
+    );
+    assert_eq!(
+        places(validate_issue_notes(&notes_block("", "{iid}"))),
+        [at("issueNotes.folder")]
+    );
+    assert_eq!(
+        places(validate_issue_notes(&notes_block(NOTES_FOLDER, ""))),
+        [at("issueNotes.fileName")]
+    );
+}
+
+#[test]
+fn issue_notes_report_both_fields_together_and_never_a_value() {
+    let block = notes_block(MARKER, &format!("{MARKER}{{nope}}"));
+    assert_eq!(
+        places(validate_issue_notes(&block)),
+        [at("issueNotes.fileName"), at("issueNotes.folder")]
     );
 }
 

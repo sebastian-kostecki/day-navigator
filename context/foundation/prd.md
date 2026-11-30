@@ -50,7 +50,7 @@ Wersja 2 tego PRD (2026-11-24): dopisane FR-019–FR-026 z GitHub issues #1–#8
 
 **Najpilniejsze** z czterech: przypisane zgłoszenia z GitLaba.
 
-**Granica wobec vaultów.** MVP w ogóle nie dotyka vaultów Obsidian — ani odczytu, ani zapisu. Zapis do vaultów to „później”; jeśli kiedyś pojawi się odczyt, to bez zapisu.
+**Granica wobec vaultów.** MVP nie czyta treści notatek z vaultów Obsidian i nie zmienia istniejących plików w vaultach. Jedyny wyjątek: w folderze ustawionym jako `issueNotes.folder` aplikacja może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open` (FR-027). Zapis do vaultów poza tym wyjątkiem to „później”; jeśli kiedyś pojawi się odczyt, to bez zapisu.
 
 **Budżet czasu.** Acknowledged on 2026-11-22: 6-week MVP requires sustained dedication; user accepted. Użytkownik zobaczył ujawniony koszt zakresu (8 kroków na dwóch źródłach zgłoszeń, ukrywanie z powrotem przy zmianie statusu/komentarza, powiadomienia w tle przy GitLabie dostępnym tylko przez VPN, reguła dni roboczych dla normy) i świadomie wybrał dłuższy termin zamiast zmniejszania zakresu.
 
@@ -75,7 +75,7 @@ Wersja 2 tego PRD (2026-11-24): dopisane FR-019–FR-026 z GitHub issues #1–#8
 - **Brak VPN ≠ brak zgłoszeń.** Gdy GitLab jest niedostępny, aplikacja mówi to wprost i nie pokazuje pustej listy.
 - **Czas pracy nie ginie.** Zamknięcie aplikacji, restart czy awaria nie gubią biegnącego licznika ani historii.
 - **Dane pracy nie wyciekają.** Nic z GitLaba nie trafia do repozytorium, testów, logów ani przestrzeni prywatnej.
-- **Vaulty nietknięte.** Aplikacja nie zmienia żadnego pliku w vaultach Obsidian.
+- **Vaulty nietknięte.** Aplikacja nie czyta treści notatek i nie zmienia istniejącego pliku w vaultach Obsidian. Jedyny wyjątek: w folderze `issueNotes.folder` może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open`.
 - **Zachowane (brak regresji):** stan źródeł widoczny w zasobniku (F-02) oraz automatyczna kontrola każdej zmiany i wydania (F-03) działają jak dotąd.
 
 ## User Stories
@@ -181,11 +181,16 @@ Aktor: Użytkownik (jedyny). Wszystkie pozycje są must-have — użytkownik św
 - [modified] FR-025: Użytkownik widzi etykiety przy zgłoszeniach w „Projekty (GitHub)”, tak jak w GitLabie. Priority: must-have. Było: zgłoszenia bez etykiet (FR-005). (issue #7)
 - [modified] FR-026: Użytkownik może dodać pozycję do „Do zrobienia” przyciskiem „+” prosto z wiersza w „Praca (GitLab)” i „Projekty (GitHub)”, z blokadą limitu i podpowiedzią jak w pickerze; pozycja już dodana ma flagę W DO ZROBIENIA. Priority: must-have. Było: wybór tylko w widoku „Do zrobienia” (FR-011). (issue #8)
 
+### Notatki zgłoszeń (zmiana `issue-notes`)
+
+- [new] FR-027: Użytkownik może kliknąć tytuł zgłoszenia GitLab w „Praca (GitLab)” albo w „Do zrobienia” i otworzyć w Obsidianie jego notatkę z folderu `issueNotes.folder` (nazwa pliku z wzoru `issueNotes.fileName`); jeśli notatki jeszcze nie ma, aplikacja tworzy ją jako nowy plik z szkieletem w kształcie notatek Helper App (nigdy nie nadpisuje istniejącego pliku, nie czyta jego treści). Strona zgłoszenia w GitLabie otwiera się osobnym przyciskiem „external”. Priority: must-have
+  > Wyjątek od granicy wobec vaultów jest wąski: tylko ten folder, tylko sprawdzenie istnienia, utworzenie brakującego pliku i otwarcie; „zapis do vaultów” w ogóle zostaje „później”.
+
 ## Constraints & Compatibility
 
 - **Integracje:** firmowy GitLab tylko przy włączonym VPN; do GitLaba i GitHuba aplikacja sięga wyłącznie przez sesje, w których użytkownik jest już zalogowany na tej maszynie. Aplikacja tylko czyta z GitLaba i GitHuba — niczego tam nie zmienia (odhaczenie w „Do zrobienia” nie zamyka zgłoszenia w źródle).
 - **Fakt środowiska (2026-11-20):** narzędzie dostępu do GitHuba jest dziś zainstalowane tylko w WSL, nie w Windows. Wymaga rozstrzygnięcia przed FR-005 (patrz Open Questions #1).
-- **Vaulty Obsidian:** MVP ich nie czyta i nie zapisuje.
+- **Vaulty Obsidian:** MVP nie czyta treści notatek i nie zmienia istniejących plików w vaultach. Jedyny wyjątek: w folderze `issueNotes.folder` aplikacja może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open`.
 - **Migracja danych:** brak. Nowa ewidencja czasu pracy zaczyna się 2026-12-01; dotychczasowa historia (`Management/Timeline.md`, Helper App) zostaje tam, gdzie jest, i aplikacja jej nie czyta.
 - **Helper App:** działa dalej obok, niezależnie; aplikacja jej nie wywołuje i nie czyta.
 - **Usuwane:** S-05 (zadania z szablonu w `Tasks/`).
@@ -196,7 +201,7 @@ Aktor: Użytkownik (jedyny). Wszystkie pozycje są must-have — użytkownik św
 ### Właściwości jakościowe (NFR)
 - **Trwałość czasu pracy.** Biegnący licznik i historia czasu pracy przetrwają zamknięcie aplikacji, restart Windows i awarię aplikacji; strata najwyżej kilku sekund.
 - **Nigdy pusta lista zamiast błędu.** Każdy widok źródła odróżnia „brak pozycji” od „źródło niedostępne” i pokazuje czas ostatniego udanego odświeżenia.
-- **Dane pracy i vaulty.** Treść z firmowego GitLaba nie opuszcza maszyny i nie trafia do repozytorium, testów, logów ani przestrzeni prywatnej; żaden plik w vaultach Obsidian nie jest przez aplikację zmieniany; aplikacja, jej ustawienia i repozytorium nie zawierają haseł, tokenów ani kluczy.
+- **Dane pracy i vaulty.** Treść z firmowego GitLaba nie opuszcza maszyny i nie trafia do repozytorium, testów, logów ani przestrzeni prywatnej; aplikacja nie czyta treści notatek i nie zmienia żadnego istniejącego pliku w vaultach Obsidian (jedyny wyjątek: w folderze `issueNotes.folder` może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą — tylko nowy plik, bez nadpisywania — i otworzyć ją przez `obsidian://open`); aplikacja, jej ustawienia i repozytorium nie zawierają haseł, tokenów ani kluczy.
 - **Lekkość w tle.** W bezczynności w tle aplikacja zużywa orientacyjnie < 1% CPU i < 150 MB RAM.
 - **Świeżość.** Przy włączonym VPN powiadomienie o nowym przypisanym zgłoszeniu lub MR przychodzi ≤ 15 minut od przypisania w GitLabie.
 
@@ -222,7 +227,7 @@ No access control changes — current model preserved.
 
 ### Funkcjonalne
 - **Brak zapisu do GitLaba i GitHuba.** Aplikacja nie zamyka zgłoszeń, nie zmienia statusów, nie komentuje i nie przypisuje; tylko odczyt.
-- **Brak dostępu do vaultów Obsidian.** Ani odczytu, ani zapisu (plan dnia, dziennik, `Tasks/`, `Issues/`) — zapis do vaultów to „później”.
+- **Brak dostępu do vaultów Obsidian.** Aplikacja nie czyta treści notatek i nie zmienia istniejących plików (plan dnia, dziennik, `Tasks/`, `Issues/`) — zapis do vaultów to „później”. Jedyny wyjątek: w folderze `issueNotes.folder` aplikacja może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open` (FR-027).
 - **Brak automatyki czasu pracy.** Bez wykrywania bezczynności i mierzenia aktywności; czas liczy się wyłącznie z przycisków START/STOP i ręcznej korekty (FR-017).
 - **Poza v1 (z rundy Sokratesa):** usuwanie zadań (FR-009 usunięty).
 

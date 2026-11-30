@@ -16,8 +16,8 @@ use super::FieldError;
 use super::document::{Document, ReadError, fingerprint};
 use super::sections::check_block;
 pub use super::sections::{
-    AutostartForm, BreaksForm, DimensionForm, FilterForm, GithubForm, GitlabForm, NoticesForm,
-    RemindersForm, SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
+    AutostartForm, BreaksForm, DimensionForm, FilterForm, GithubForm, GitlabForm, IssueNotesForm,
+    NoticesForm, RemindersForm, SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
 };
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
@@ -280,7 +280,10 @@ fn apply_saved(app: &AppHandle, path: &Path, section: &SectionInput) -> Option<S
         }
         SectionInput::WorkTime(_) => work_time::commands::notify(app),
         SectionInput::Breaks(_) => breaks::wake(app),
-        SectionInput::Reminders(_) | SectionInput::Notices(_) | SectionInput::Autostart(_) => {}
+        SectionInput::Reminders(_)
+        | SectionInput::Notices(_)
+        | SectionInput::Autostart(_)
+        | SectionInput::IssueNotes(_) => {}
     }
 
     if app.state::<HealthState>().wake.send(()).is_err() {

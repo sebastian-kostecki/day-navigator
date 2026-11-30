@@ -4,7 +4,15 @@
 import type { SourceStatus } from "../health/types";
 
 export type SectionId =
-  "gitlab" | "github" | "todo" | "workTime" | "reminders" | "notices" | "autostart" | "breaks";
+  | "gitlab"
+  | "github"
+  | "todo"
+  | "workTime"
+  | "reminders"
+  | "notices"
+  | "autostart"
+  | "breaks"
+  | "issueNotes";
 
 export type DimensionForm = {
   include: string[];
@@ -57,6 +65,9 @@ export type NoticesForm = {
 
 export type AutostartForm = { enabled: boolean };
 
+/** Both empty is "not configured". */
+export type IssueNotesForm = { folder: string; fileName: string };
+
 /** Numbers as typed; empty is the default. */
 export type BreaksForm = {
   enabled: boolean;
@@ -81,6 +92,7 @@ export type SectionForms = {
   notices: NoticesForm;
   autostart: AutostartForm;
   breaks: BreaksForm;
+  issueNotes: IssueNotesForm;
 };
 
 export type SectionView<F> = {

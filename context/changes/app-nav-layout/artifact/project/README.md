@@ -64,7 +64,7 @@ Konsola to ciemny, gęsty interfejs Day Navigatora — osobistej aplikacji Windo
 ## Komunikaty
 
 - `SourceState` / `ErrorState` zastępują całą listę źródła. `Notice` to baner w widoku, w tonach `calm` (niedostępny, nigdy czerwony), `info`, `warn`, `error`.
-- Warianty `Notice`: `compact` (pod polem, w wierszu, w nagłówku) i `inset` (wewnątrz treści `Panel`).
+- Warianty `Notice`: `compact` (pod polem, w wierszu) i `inset` (wewnątrz treści `Panel`).
 - `lastOk` / ostatni sukces to gotowe zdanie, np. „ostatnio OK 08:52” — komponent nic nie dopisuje.
 
 ## Stany źródła

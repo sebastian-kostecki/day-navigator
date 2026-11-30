@@ -62,6 +62,6 @@ Throwaway harness in the session scratchpad (`tokens.json` variables, `bundle.cs
 - AppHeader: all six bars 65 px high (one row plus the border) at 1280, 1024 and 800 px, no overflow.
 - Live frame: STOP opens the question with focus on "Anuluj"; Escape closes it and returns focus; a second click on STOP cancels; "TAK, STOP" after 400 ms stops; key 2 switches the view; the error chip opens its bubble.
 
-## Noticed, not changed (outside the named sections)
+## Fixed after the first publish (asked by the user)
 
-- `components/Notice/README.md` and the brand book's "Komunikaty" section still mention a compact `Notice` "w nagłówku"; the header no longer uses `Notice`.
+- `components/Notice/README.md`, the brand book's "Komunikaty" section and the `compact` comment in `components/index.d.ts` no longer say a compact `Notice` is used in the header (published in `1796050599-aab6`, then the index). `src/components/Notice/Notice.tsx:27` still has the old comment.

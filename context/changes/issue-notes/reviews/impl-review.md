@@ -94,7 +94,7 @@ Automated checks (2026-11-30): npm lint, format:check, build, cargo fmt, clippy 
 - **Location**: plan.md Progress 3.5
 - **Detail**: The app log has no "issue notes: open failed" line, which both error cases would write. The row was committed on the user's choice.
 - **Fix**: Run both cases (no block, renamed folder) once during the retest of these fixes.
-- **Decision**: PENDING (user retest)
+- **Decision**: FIXED (retested in the running app by the user, 2026-11-30)
 
 ### F7 — Folder path goes into the URI as typed
 

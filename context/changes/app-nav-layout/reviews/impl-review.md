@@ -50,7 +50,7 @@ Automated checks rerun on HEAD: lint, format:check, build, cargo fmt, clippy, ca
   - Tradeoff: Thresholds are repeated in the DS README and cards, which would all need updating.
   - Confidence: MEDIUM — the margin gained depends on the chosen value.
   - Blind spot: Same as Fix A.
-- **Decision**: FIXED via Fix A (900 px: -0.13 → 31.88 px free; the design-system copy is updated, not published)
+- **Decision**: FIXED via Fix A (900 px: -0.13 → 31.88 px free; the design system is updated and published)
 
 ### F3 — Focus is lost when a counter retry succeeds
 
@@ -110,7 +110,7 @@ Automated checks rerun on HEAD: lint, format:check, build, cargo fmt, clippy, ca
 - **Location**: src/components/Notice/Notice.tsx:27, src/components/AppHeader/AppHeader.tsx:8
 - **Detail**: `Notice.compact` still says "in the header"; `AppHeader.children` still says it holds only the counter (copied into the DS `index.d.ts`); the DS README "Typografia" number styles omit `kbd`.
 - **Fix**: Update the two comments, `index.d.ts` and the DS README.
-- **Decision**: FIXED (design-system copy updated, not published)
+- **Decision**: FIXED (design system updated and published)
 
 ### F9 — Manual rows pending and measurements not recorded in the repo
 

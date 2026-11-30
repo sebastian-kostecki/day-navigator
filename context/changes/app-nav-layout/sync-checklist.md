@@ -66,9 +66,9 @@ Throwaway harness in the session scratchpad (`tokens.json` variables, `bundle.cs
 
 - `components/Notice/README.md`, the brand book's "Komunikaty" section and the `compact` comment in `components/index.d.ts` no longer say a compact `Notice` is used in the header (published in `1796050599-aab6`, then the index). `src/components/Notice/Notice.tsx:27` still has the old comment.
 
-## Review fixes (not published)
+## Review fixes (published)
 
-Edited in the working copy after the implementation review (`reviews/impl-review.md`, F1-F8), CRLF kept. The live artifact does not have these yet; `design-system.json` is unchanged. Compare with the live files before publishing (the hash base above predates the first publish).
+Edited after the implementation review (`reviews/impl-review.md`, F1-F8) and published 2026-11-30 after the user's yes: files in version `1796051743-cecc`, then the index in `1796051758-7d1e`. The eight published files match the working copy by sha256.
 
 | target file (under `project/`) | change |
 |---|---|

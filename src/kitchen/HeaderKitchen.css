@@ -44,3 +44,13 @@
 .dn-kitchen-frame {
   outline: 1px dashed var(--line-strong);
 }
+
+/* Room for the bubble under the header, so the next frame does not cover it. */
+.dn-kitchen-frame:is(
+  [data-t="error"],
+  [data-t="questionStart"],
+  [data-t="questionStop"],
+  [data-t="actionError"]
+) {
+  margin-bottom: calc(var(--space-10) * 4);
+}

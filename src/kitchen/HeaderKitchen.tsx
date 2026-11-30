@@ -1,6 +1,6 @@
 // The header's visual gate: the real components in every timer × break state at
 // four window widths. No Tauri: the contexts get invented values.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BreakIndicator } from "../breaks/BreakIndicator";
 import { BreakStatusContext } from "../breaks/breakStatusContext";
 import type { BreakStatus } from "../breaks/types";
@@ -135,19 +135,32 @@ function PopoverSample({ tone, role }: Pick<PopoverProps, "tone" | "role">) {
   );
 }
 
-/** Clicks START/STOP in every question frame; each question closes itself after 6 s. */
+/*
+ * Open states for screenshots: action errors are open from the start; the two
+ * toolbar buttons add the chip popovers and the questions through `click()`,
+ * which closes nothing, and a real pointer on the toolbar is not "outside"
+ * (see `HeaderKitchen`). So they work in any order; a question closes itself
+ * after 6 s. Escape or a click elsewhere closes the bubbles (reload to get the
+ * action errors back).
+ */
+
+function clickClosed(selector: string, wanted: (button: HTMLButtonElement) => boolean) {
+  document.querySelectorAll<HTMLButtonElement>(selector).forEach((button) => {
+    if (wanted(button) && button.getAttribute("aria-expanded") !== "true") button.click();
+  });
+}
+
+/** Clicks START/STOP in every question frame. */
 function openQuestions() {
-  const { scrollX, scrollY } = window;
-  document
-    .querySelectorAll<HTMLButtonElement>(
-      '.dn-kitchen-frame:is([data-t="questionStart"], [data-t="questionStop"]) .dn-timer button',
-    )
-    .forEach((button) => {
-      const isToggle = button.textContent === "START" || button.textContent === "STOP";
-      if (isToggle && button.getAttribute("aria-expanded") !== "true") button.click();
-    });
-  // Each question takes focus, which scrolls the page: go back once they are up.
-  setTimeout(() => window.scrollTo(scrollX, scrollY), 100);
+  clickClosed(
+    '.dn-kitchen-frame:is([data-t="questionStart"], [data-t="questionStop"]) .dn-timer button',
+    (button) => button.textContent === "START" || button.textContent === "STOP",
+  );
+}
+
+/** Clicks the chip in every counter error frame. */
+function openErrors() {
+  clickClosed('.dn-kitchen-frame[data-t="error"] .dn-timer-fault', () => true);
 }
 
 type FrameMeasure = {
@@ -203,10 +216,21 @@ function measure(): KitchenMeasure {
 window.measure = measure;
 
 export function HeaderKitchen() {
+  // Window capture runs before the popovers' document listener: using the
+  // toolbar must not close what is already open.
+  useEffect(() => {
+    const keepOpen = (event: PointerEvent) => {
+      if ((event.target as Element).closest(".dn-kitchen-toolbar")) event.stopPropagation();
+    };
+    window.addEventListener("pointerdown", keepOpen, true);
+    return () => window.removeEventListener("pointerdown", keepOpen, true);
+  }, []);
+
   return (
     <main className="dn-kitchen">
       <div className="dn-kitchen-toolbar">
         <Button onClick={openQuestions}>Otwórz pytania</Button>
+        <Button onClick={openErrors}>Rozwiń błędy</Button>
         <span className="meta">Pomiar: window.measure() w konsoli.</span>
       </div>
 

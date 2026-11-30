@@ -11,12 +11,6 @@
   color: var(--ink-faint);
 }
 
-/* The error banner (Notice) takes the counter's place at the right of the header. */
-.dn-notice.dn-timer-error {
-  margin-left: auto;
-  max-width: 100%;
-}
-
 /* Type comes from the `clock` text style. */
 .dn-clock {
   color: var(--ink-strong);
@@ -45,20 +39,39 @@
   }
 }
 
-/* "Rozpocząć pracę? [TAK, START] [Anuluj]": replaces the START/STOP button. */
-.dn-timer-confirm {
+/* Wraps START/STOP (or the error chip) and the bubbles under it. */
+.dn-timer-anchor {
+  position: relative;
+}
+
+/* A bubble's content: the text, then its buttons. */
+.dn-timer-bubble {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dn-timer-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
   gap: var(--space-2);
 }
 
 /* Type comes from the `code` text style. */
-.dn-timer-confirm-q {
+.dn-timer-ask {
   white-space: nowrap;
   color: var(--ink-strong);
 }
 
-/* The START/STOP failure (Notice) sits beside the button; long text wraps. */
-.dn-timer-action-error {
-  max-width: calc(var(--space-10) * 9);
+/* The unavailable counter's chip: the shared quiet Button in danger colours. */
+.dn-btn.dn-timer-fault {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger-soft);
+}
+
+.dn-header-bar .dn-btn.dn-timer-fault:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg-strong);
+  color: var(--danger-ink);
 }

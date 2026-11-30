@@ -24,6 +24,14 @@
   flex: none;
 }
 
+/* Hover for the bar's secondary and quiet buttons, bubbles included; primary
+   keeps its own, disabled ones do not react. */
+.dn-header-bar .dn-btn:hover:not(.dn-btn-primary, :disabled, [aria-disabled="true"]) {
+  border-color: var(--ink-faint);
+  background: var(--surface-active);
+  color: var(--ink-strong);
+}
+
 .dn-nav {
   display: flex;
   flex: none;

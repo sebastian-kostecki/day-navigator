@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Button, Notice, formatHms } from "../components";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button, Popover, formatHms } from "../components";
 import { formatClock } from "./format";
 import { todayTotalMs } from "./total";
 import { useWorkTimer } from "./useWorkTimer";
@@ -16,30 +16,63 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
   const { timer, nowMs, busy, actionError, start, stop, retry } = useWorkTimer();
   // START/STOP asks first, so a stray click doesn't open or close a work entry.
   const [asked, setPending] = useState<Pending | null>(null);
+  // Dismissing hides the action error until `actionError` changes (also through null).
+  const [shownError, setShownError] = useState({ error: actionError, dismissed: false });
+  if (shownError.error !== actionError) setShownError({ error: actionError, dismissed: false });
+  // The full message of an unavailable counter; closed again once it is back.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  if (detailsOpen && timer.state !== "error") setDetailsOpen(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const questionId = `${id}-question`;
+  const questionTextId = `${id}-question-text`;
+  const errorId = `${id}-error`;
+  const detailsId = `${id}-details`;
   const running = timer.state === "loaded" && timer.status.running !== null;
   // A question that no longer fits (the counter changed elsewhere, e.g. at the
   // day end) is dropped: "start" only while stopped, "stop" only while running.
   const pending =
     asked && timer.state === "loaded" && (asked.action === "stop") === running ? asked : null;
 
-  // Focus "Anuluj" (it sits where START/STOP was), give up after a while or on Escape.
+  // Focus "Anuluj" and give up after a while. However the question closes, focus
+  // goes back to START/STOP unless the user has already put it somewhere else.
   useEffect(() => {
     if (!pending) return;
-    cancelRef.current?.focus();
+    const toggle = toggleRef.current;
+    cancelRef.current?.focus({ preventScroll: true });
     const timeout = setTimeout(() => setPending(null), CONFIRM_TIMEOUT_MS);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPending(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
     return () => {
       clearTimeout(timeout);
-      window.removeEventListener("keydown", onKeyDown);
+      // Later, not now: after a click outside the browser still moves focus.
+      setTimeout(() => {
+        if (document.activeElement === document.body) toggle?.focus({ preventScroll: true });
+      });
     };
   }, [pending]);
 
+  const closeQuestion = useCallback(() => setPending(null), []);
+  const dismissError = useCallback(
+    () => setShownError((shown) => ({ ...shown, dismissed: true })),
+    [],
+  );
+  const closeDetails = useCallback(() => {
+    // Focus inside the bubble would be lost with it: hand it back to the chip.
+    if (chipRef.current?.parentElement?.contains(document.activeElement)) {
+      chipRef.current.focus({ preventScroll: true });
+    }
+    setDetailsOpen(false);
+  }, []);
+
+  // START/STOP itself closes the open question, so a double click cancels.
+  const toggleQuestion = () => {
+    if (busy) return;
+    setPending(pending ? null : { action: running ? "stop" : "start", at: Date.now() });
+  };
+
   const confirm = () => {
-    if (!pending || Date.now() - pending.at < CONFIRM_GUARD_MS) return;
+    if (busy || !pending || Date.now() - pending.at < CONFIRM_GUARD_MS) return;
     const action = pending.action;
     setPending(null);
     if (action === "start") void start();
@@ -55,16 +88,54 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
 
   if (timer.state === "error") {
     return (
-      <Notice
-        tone="error"
-        compact
-        className="dn-timer-error"
-        action="Spróbuj ponownie"
-        onAction={retry}
-      >
-        Czas pracy niedostępny: {timer.message}
-        {timer.lastOkAt !== null && ` (ostatnio OK ${formatClock(timer.lastOkAt)})`}
-      </Notice>
+      <div className="dn-timer">
+        <span className="dn-sr-only" role="alert">
+          Czas pracy niedostępny
+        </span>
+        <div className="dn-timer-anchor">
+          <Button
+            ref={chipRef}
+            variant="quiet"
+            size="sm"
+            icon="alert-triangle"
+            className="dn-timer-fault"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsOpen ? detailsId : undefined}
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            Czas pracy niedostępny
+          </Button>
+          <Popover
+            id={detailsId}
+            open={detailsOpen}
+            onClose={closeDetails}
+            tone="error"
+            anchorRef={chipRef}
+            aria-label="Błąd licznika czasu pracy"
+          >
+            <div className="dn-timer-bubble">
+              <span>
+                Czas pracy niedostępny: {timer.message}
+                {timer.lastOkAt !== null && ` (ostatnio OK ${formatClock(timer.lastOkAt)})`}
+              </span>
+              <div className="dn-timer-bubble-actions">
+                <Button size="sm" onClick={retry}>
+                  Spróbuj ponownie
+                </Button>
+              </div>
+            </div>
+          </Popover>
+        </div>
+        <Button
+          variant="quiet"
+          size="sm"
+          icon="refresh"
+          iconOnly
+          aria-label="Spróbuj ponownie"
+          title="Spróbuj ponownie"
+          onClick={retry}
+        />
+      </div>
     );
   }
 
@@ -72,6 +143,7 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
   const total = todayTotalMs(status, nowMs);
   // HH:MM:SS, as in the mock: a fixed width while the day grows.
   const clock = formatHms(total).padStart(8, "0");
+  const asksStop = pending?.action === "stop";
 
   return (
     <div className="dn-timer">
@@ -83,41 +155,59 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
         <span className="dn-sr-only">Dziś: </span>
         {clock}
       </span>
-      {pending ? (
-        <div className="dn-timer-confirm" role="group" aria-labelledby="dn-timer-confirm-q">
-          <span id="dn-timer-confirm-q" className="dn-timer-confirm-q code">
-            {pending.action === "start" ? "Rozpocząć pracę?" : "Zakończyć pracę?"}
-          </span>
-          <Button
-            variant={pending.action === "start" ? "primary" : "secondary"}
-            size="lg"
-            className="dn-btn-mono"
-            onClick={confirm}
-            disabled={busy}
-          >
-            {pending.action === "start" ? "TAK, START" : "TAK, STOP"}
-          </Button>
-          {/* Last, in START/STOP's place: a double click lands on "Anuluj". */}
-          <Button ref={cancelRef} size="lg" onClick={() => setPending(null)}>
-            Anuluj
-          </Button>
-        </div>
-      ) : (
+      <div className="dn-timer-anchor">
+        {/* aria-disabled, not disabled: focus comes back here while the action runs. */}
         <Button
+          ref={toggleRef}
           variant={running ? "secondary" : "primary"}
           size="lg"
           className="dn-btn-mono"
-          onClick={() => setPending({ action: running ? "stop" : "start", at: Date.now() })}
-          disabled={busy}
+          aria-disabled={busy || undefined}
+          aria-expanded={pending !== null}
+          aria-controls={pending ? questionId : undefined}
+          onClick={toggleQuestion}
         >
           {running ? "STOP" : "START"}
         </Button>
-      )}
-      {actionError && (
-        <Notice tone="error" compact className="dn-timer-action-error">
+        <Popover
+          id={questionId}
+          open={pending !== null}
+          onClose={closeQuestion}
+          anchorRef={toggleRef}
+          aria-labelledby={questionTextId}
+        >
+          <div className="dn-timer-bubble">
+            <span id={questionTextId} className="dn-timer-ask code">
+              {asksStop ? "Zakończyć pracę?" : "Rozpocząć pracę?"}
+            </span>
+            <div className="dn-timer-bubble-actions">
+              <Button
+                variant={asksStop ? "secondary" : "primary"}
+                size="lg"
+                className="dn-btn-mono"
+                aria-disabled={busy || undefined}
+                onClick={confirm}
+              >
+                {asksStop ? "TAK, STOP" : "TAK, START"}
+              </Button>
+              <Button ref={cancelRef} size="lg" onClick={closeQuestion}>
+                Anuluj
+              </Button>
+            </div>
+          </div>
+        </Popover>
+        {/* Not under an open question: the two would cover each other. */}
+        <Popover
+          id={errorId}
+          open={actionError !== null && !shownError.dismissed && !pending}
+          onClose={dismissError}
+          tone="error"
+          role="alert"
+          anchorRef={toggleRef}
+        >
           {actionError}
-        </Notice>
-      )}
+        </Popover>
+      </div>
     </div>
   );
 }

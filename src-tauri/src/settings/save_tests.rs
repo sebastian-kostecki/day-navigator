@@ -30,10 +30,11 @@ const FILLED: &str = r#"{
   "notices": {"newAssignments": false, "sourceProblems": true, "daySummary": false},
   "autostart": {"enabled": true},
   "breaks": {"microEveryMinutes": 25, "headsUp": false},
+  "issueNotes": {"folder": "C:\\Notes\\Issues", "fileName": "{iid} {title}"},
   "mine": [1, 2]
 }"#;
 
-const SECTIONS: [&str; 8] = [
+const SECTIONS: [&str; 9] = [
     "gitlab",
     "github",
     "todo",
@@ -42,6 +43,7 @@ const SECTIONS: [&str; 8] = [
     "notices",
     "autostart",
     "breaks",
+    "issueNotes",
 ];
 
 fn setup(text: &str) -> (TempDir, PathBuf) {
@@ -79,6 +81,7 @@ fn request(view: &SettingsView, name: &str) -> SaveRequest {
         "notices" => of!(notices, Notices),
         "autostart" => of!(autostart, Autostart),
         "breaks" => of!(breaks, Breaks),
+        "issueNotes" => of!(issue_notes, IssueNotes),
         other => panic!("unknown section {other}"),
     };
     assert_eq!(section.name(), name);
@@ -151,6 +154,7 @@ fn everything(path: &Path) -> String {
         load_notice_settings(path),
         load_autostart_settings(path),
         load_break_settings(path),
+        load_issue_notes(path),
     );
     format!("{first:?} {second:?}")
 }
@@ -248,6 +252,7 @@ fn a_missing_file_shows_the_defaults_and_is_not_created() {
                 "headsUp": true
             }),
         ),
+        ("issueNotes", json!({"folder": "", "fileName": ""})),
     ];
     for (name, form) in defaults {
         assert_eq!(sections[name]["form"], form, "{name}");
@@ -335,6 +340,7 @@ fn an_empty_host_or_empty_repos_removes_the_block() {
             "notices",
             "autostart",
             "breaks",
+            "issueNotes",
             "mine"
         ]
     );
@@ -733,4 +739,141 @@ fn an_invalid_breaks_block_on_disk_needs_a_confirmation() {
             .invalid_blocks
             .is_empty()
     );
+}
+
+#[test]
+fn the_issue_notes_section_saves_reads_back_and_keeps_the_rest() {
+    let (_dir, path) = setup(FILLED);
+    let before = on_disk(&path);
+    let edit = edit!(IssueNotes, |form| {
+        assert_eq!(form.folder, r"C:\Notes\Issues");
+        assert_eq!(form.file_name, "{iid} {title}");
+        form.folder = r" D:\Invented\Notes ".into();
+        form.file_name = " {project}-{iid} ".into();
+    });
+    save_edited(&path, "issueNotes", edit).unwrap();
+    let after = on_disk(&path);
+    assert_eq!(
+        after["issueNotes"],
+        json!({"folder": r"D:\Invented\Notes", "fileName": "{project}-{iid}"})
+    );
+    // Unknown top-level keys and the top-level order stay.
+    assert_eq!(keys(&after), keys(&before));
+    assert_eq!(after["mine"], json!([1, 2]));
+    for key in keys(&before).iter().filter(|k| *k != "issueNotes") {
+        assert_eq!(after[key], before[key], "{key}");
+    }
+    let loaded = load_issue_notes(&path).unwrap().unwrap();
+    assert_eq!(loaded.folder, PathBuf::from(r"D:\Invented\Notes"));
+    assert_eq!(loaded.file_name, "{project}-{iid}");
+}
+
+#[test]
+fn both_issue_notes_fields_empty_remove_the_block() {
+    let (_dir, path) = setup(FILLED);
+    let edit = edit!(IssueNotes, |form| {
+        form.folder = String::new();
+        form.file_name = "   ".into();
+    });
+    save_edited(&path, "issueNotes", edit).unwrap();
+    let after = on_disk(&path);
+    assert!(after.get("issueNotes").is_none());
+    assert_eq!(load_issue_notes(&path), Ok(None));
+    assert_eq!(after["mine"], json!([1, 2]));
+}
+
+#[test]
+fn exactly_one_empty_issue_notes_field_is_a_field_error_and_nothing_is_written() {
+    let (_dir, path) = setup(FILLED);
+    type Set = fn(&mut IssueNotesForm);
+    let cases: [(Set, &str); 2] = [
+        (|f| f.folder = String::new(), "issueNotes.folder"),
+        (|f| f.file_name = "  ".into(), "issueNotes.fileName"),
+    ];
+    for (set, field) in cases {
+        let err = save_edited(&path, "issueNotes", |section| {
+            let SectionInput::IssueNotes(form) = section else {
+                panic!("wrong section");
+            };
+            set(form);
+        })
+        .unwrap_err();
+        assert_eq!(only_field(err), field);
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), FILLED);
+}
+
+#[test]
+fn bad_issue_notes_values_are_field_errors_without_the_value() {
+    let (_dir, path) = setup(FILLED);
+    let edit = edit!(IssueNotes, |form| {
+        form.folder = format!(r"relative\{MARKER}");
+        form.file_name = format!(r"{MARKER}\{{nope}}");
+    });
+    let err = save_edited(&path, "issueNotes", edit).unwrap_err();
+    assert_no_marker(&err);
+    let SaveSettingsError::Invalid { fields } = &err else {
+        panic!("expected Invalid, got {err:?}");
+    };
+    let mut places: Vec<&str> = fields.iter().map(|f| f.field.as_str()).collect();
+    places.sort();
+    assert_eq!(places, ["issueNotes.fileName", "issueNotes.folder"]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), FILLED);
+}
+
+#[test]
+fn an_issue_notes_block_changed_on_disk_is_a_conflict() {
+    let (_dir, path) = setup(FILLED);
+    let request = request(&read_view(&path).unwrap(), "issueNotes");
+    let edited = FILLED.replace("{iid} {title}", "{iid}");
+    assert_ne!(edited, FILLED);
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::Conflict {
+            blocks: vec!["issueNotes".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+}
+
+#[test]
+fn an_invalid_issue_notes_block_on_disk_needs_a_confirmation() {
+    let text = r#"{"version":1,"issueNotes":{"folder":"relative"}}"#;
+    let (_dir, path) = setup(text);
+    let view = read_view(&path).unwrap();
+    assert_eq!(view.sections.issue_notes.invalid_blocks, ["issueNotes"]);
+    assert_eq!(view.sections.issue_notes.form.folder, "");
+    assert_eq!(load_issue_notes(&path), Err(IssueNotesInvalid));
+    let mut request = request(&view, "issueNotes");
+    let SectionInput::IssueNotes(form) = &mut request.section else {
+        panic!("wrong section");
+    };
+    form.folder = r"C:\Notes\Issues".into();
+    form.file_name = "{iid}".into();
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::InvalidOnDisk {
+            blocks: vec!["issueNotes".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    request.replace_invalid = true;
+    save(&path, &request).unwrap();
+    assert!(
+        read_view(&path)
+            .unwrap()
+            .sections
+            .issue_notes
+            .invalid_blocks
+            .is_empty()
+    );
+    assert!(load_issue_notes(&path).unwrap().is_some());
+}
+
+#[test]
+fn a_broken_issue_notes_block_leaves_the_other_loaders_alone() {
+    let (_dir, path) = setup(r#"{"version":1,"issueNotes":"nope","todo":{"limit":4}}"#);
+    assert_eq!(load_issue_notes(&path), Err(IssueNotesInvalid));
+    assert_eq!(load_todo_limit(&path).unwrap(), 4);
 }

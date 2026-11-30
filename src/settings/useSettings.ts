@@ -56,6 +56,7 @@ export const SECTION_IDS: SectionId[] = [
   "notices",
   "autostart",
   "breaks",
+  "issueNotes",
 ];
 
 /** Time of the last successful load, kept while the app runs. */
@@ -106,6 +107,7 @@ function allFresh(view: SettingsView): Sections {
     notices: fresh(s.notices),
     autostart: fresh(s.autostart),
     breaks: fresh(s.breaks),
+    issueNotes: fresh(s.issueNotes),
   };
 }
 

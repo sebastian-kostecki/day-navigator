@@ -383,6 +383,27 @@ pub fn add_gitlab(
     })
 }
 
+/// The title of a GitLab issue entry on the "To do" list, by its reference.
+/// Read-only; the issue notes use it for an issue that is no longer on the
+/// GitLab lists. `None` when no live entry has that reference.
+pub fn gitlab_issue_title(
+    store: &mut Store,
+    reference: &str,
+) -> Result<Option<String>, StoreError> {
+    store.read(|conn| {
+        conn.query_row(
+            "SELECT gitlab_title FROM todo_items \
+             WHERE source = 'gitlab' AND gitlab_kind = ?1 AND gitlab_ref = ?2 \
+               AND removed_at IS NULL \
+             ORDER BY id DESC LIMIT 1",
+            (kind_text(ItemKind::Issue), reference),
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(StoreError::from)
+    })
+}
+
 /// Picks a GitHub issue (the caller took it from the live snapshot). The
 /// reference is stored lowercase (`owner/name#N`), so settings case never makes
 /// two entries of one issue. Returns the new entry's id.

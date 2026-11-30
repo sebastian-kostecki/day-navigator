@@ -21,6 +21,7 @@ mod breaks;
 pub mod commands;
 mod document;
 mod field_error;
+mod issue_notes;
 mod notices;
 #[cfg(test)]
 mod save_tests;
@@ -32,6 +33,9 @@ pub use autostart::{AutostartSettings, AutostartSettingsInvalid, load_autostart_
 pub use breaks::{BreakSettings, BreaksInvalid, load_break_settings, validate_breaks};
 pub use field_error::FieldError;
 use field_error::{checked, object_with_keys, present};
+pub use issue_notes::{
+    IssueNotesInvalid, IssueNotesSettings, load_issue_notes, validate_issue_notes,
+};
 pub use notices::{NoticeSettings, Toast, load_notice_settings, validate_notices};
 pub use work_time::{WorkTimeSettings, WorkTimeSettingsInvalid, load_work_time_settings};
 const SUPPORTED_VERSION: u64 = 1;

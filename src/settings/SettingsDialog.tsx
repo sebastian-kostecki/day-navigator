@@ -6,6 +6,7 @@ import { AutostartSection } from "./sections/AutostartSection";
 import { BreaksSection } from "./sections/BreaksSection";
 import { GithubSection } from "./sections/GithubSection";
 import { GitlabSection } from "./sections/GitlabSection";
+import { IssueNotesSection } from "./sections/IssueNotesSection";
 import { NoticesSection } from "./sections/NoticesSection";
 import { RemindersSection } from "./sections/RemindersSection";
 import { SectionShell } from "./sections/SectionShell";
@@ -25,6 +26,7 @@ const LABELS: Record<SectionId, string> = {
   notices: "Powiadomienia",
   autostart: "Autostart",
   breaks: "Przerwy",
+  issueNotes: "Notatki",
 };
 
 const PANEL_ID = "settings-panel";
@@ -176,6 +178,13 @@ function SettingsScreen({ active }: { active: SectionId }) {
               form={sections.breaks.form}
               onChange={(form) => change("breaks", form)}
               errors={errors("breaks")}
+            />
+          </SectionShell>
+          <SectionShell {...shell("issueNotes")}>
+            <IssueNotesSection
+              form={sections.issueNotes.form}
+              onChange={(form) => change("issueNotes", form)}
+              errors={errors("issueNotes")}
             />
           </SectionShell>
         </div>

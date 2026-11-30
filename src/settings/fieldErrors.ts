@@ -46,6 +46,10 @@ const FIELD_VALUES: FieldValues = {
     "breaks.postponeMinutes": form.postponeMinutes,
     "breaks.headsUp": form.headsUp,
   }),
+  issueNotes: (form) => ({
+    "issueNotes.folder": form.folder,
+    "issueNotes.fileName": form.fileName,
+  }),
 };
 
 export function fieldValues<K extends SectionId>(

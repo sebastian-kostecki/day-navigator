@@ -1,9 +1,9 @@
-//! The eight sections of the settings dialog: which blocks each one owns, what
+//! The nine sections of the settings dialog: which blocks each one owns, what
 //! its form holds, how a form is read from the file and how it becomes blocks
 //! again. Every block is checked by the validator its loader uses.
 //!
-//! Numbers travel as strings, so parsing rules live only here. GitLab and GitHub
-//! form values are work data: their `Debug` is opaque.
+//! Numbers travel as strings, so parsing rules live only here. GitLab, GitHub
+//! and issue-notes form values are work data: their `Debug` is opaque.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use super::autostart::validate_autostart;
 use super::breaks::{BreakSettings, validate_breaks};
 use super::document::fingerprint;
+use super::issue_notes::validate_issue_notes;
 use super::work_time::validate_work_time;
 use super::{
     DEFAULT_LONG_RUNNING_HOURS, DEFAULT_REFRESH_MINUTES, FieldError, ReminderSettings,
@@ -71,7 +72,21 @@ pub struct GithubForm {
     pub refresh_minutes: String,
 }
 
-opaque_debug!(DimensionForm, FilterForm, GitlabForm, GithubForm);
+/// Both empty is "not configured".
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueNotesForm {
+    pub folder: String,
+    pub file_name: String,
+}
+
+opaque_debug!(
+    DimensionForm,
+    FilterForm,
+    GitlabForm,
+    GithubForm,
+    IssueNotesForm
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -133,6 +148,7 @@ pub enum SectionInput {
     Notices(NoticesForm),
     Autostart(AutostartForm),
     Breaks(BreaksForm),
+    IssueNotes(IssueNotesForm),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,6 +173,7 @@ pub struct SectionViews {
     pub notices: SectionView<NoticesForm>,
     pub autostart: SectionView<AutostartForm>,
     pub breaks: SectionView<BreaksForm>,
+    pub issue_notes: SectionView<IssueNotesForm>,
 }
 
 /// Collects the invalid blocks and fingerprints while one section is read.
@@ -212,6 +229,7 @@ impl SectionViews {
             notices: read_notices(root),
             autostart: read_autostart(root),
             breaks: read_breaks(root),
+            issue_notes: read_issue_notes(root),
         }
     }
 }
@@ -349,6 +367,22 @@ fn read_breaks(root: &Map<String, Value>) -> SectionView<BreaksForm> {
     })
 }
 
+fn read_issue_notes(root: &Map<String, Value>) -> SectionView<IssueNotesForm> {
+    let mut reader = Reader::new(root);
+    let settings = reader.block("issueNotes", validate_issue_notes).flatten();
+    let form = match settings {
+        Some(s) => IssueNotesForm {
+            folder: s.folder.to_string_lossy().into_owned(),
+            file_name: s.file_name,
+        },
+        None => IssueNotesForm {
+            folder: String::new(),
+            file_name: String::new(),
+        },
+    };
+    reader.finish(form)
+}
+
 /// Runs the validator of the block `key`, keeping only its errors.
 pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError>> {
     match key {
@@ -362,6 +396,7 @@ pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError
         "notices" => validate_notices(block).map(drop),
         "autostart" => validate_autostart(block).map(drop),
         "breaks" => validate_breaks(block).map(drop),
+        "issueNotes" => validate_issue_notes(block).map(drop),
         _ => Ok(()),
     }
 }
@@ -424,6 +459,7 @@ impl SectionInput {
             SectionInput::Notices(_) => "notices",
             SectionInput::Autostart(_) => "autostart",
             SectionInput::Breaks(_) => "breaks",
+            SectionInput::IssueNotes(_) => "issueNotes",
         }
     }
 
@@ -438,6 +474,7 @@ impl SectionInput {
             SectionInput::Notices(_) => &["notices"],
             SectionInput::Autostart(_) => &["autostart"],
             SectionInput::Breaks(_) => &["breaks"],
+            SectionInput::IssueNotes(_) => &["issueNotes"],
         }
     }
 
@@ -554,6 +591,15 @@ impl SectionInput {
                     ("headsUp", off(form.heads_up)),
                 ]);
                 vec![("breaks", breaks)]
+            }
+            SectionInput::IssueNotes(form) => {
+                // Both empty is "not configured": no block. One empty is left to
+                // the validator, which names the empty field.
+                let issue_notes = object([
+                    ("folder", text(form.folder.trim())),
+                    ("fileName", text(form.file_name.trim())),
+                ]);
+                vec![("issueNotes", issue_notes)]
             }
         }
     }

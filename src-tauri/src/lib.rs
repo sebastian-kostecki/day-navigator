@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod backups_folder;
+pub mod breaks;
 pub mod cli;
 pub mod day_summary;
 pub mod events;

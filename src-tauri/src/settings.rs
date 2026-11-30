@@ -17,6 +17,7 @@ use crate::gitlab::filter::{DimensionRule, GitlabFilter};
 use crate::todo::{DEFAULT_TODO_LIMIT, TodoError};
 
 mod autostart;
+mod breaks;
 pub mod commands;
 mod document;
 mod field_error;
@@ -28,6 +29,7 @@ mod sections;
 mod validator_tests;
 mod work_time;
 pub use autostart::{AutostartSettings, AutostartSettingsInvalid, load_autostart_settings};
+pub use breaks::{BreakSettings, BreaksInvalid, load_break_settings, validate_breaks};
 pub use field_error::FieldError;
 use field_error::{checked, object_with_keys, present};
 pub use notices::{NoticeSettings, Toast, load_notice_settings, validate_notices};

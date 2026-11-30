@@ -1,10 +1,10 @@
 ---
 change_id: focus-bloker
 title: Rytm przerw w aplikacji w stylu Stretchly (krótkie i długie przerwy)
-status: impl_reviewed
+status: archived
 created: 2026-11-30
 updated: 2026-11-30
-archived_at: null
+archived_at: 2026-11-30T11:16:44Z
 ---
 
 ## Notes

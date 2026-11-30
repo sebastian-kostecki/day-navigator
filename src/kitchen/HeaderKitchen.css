@@ -1,0 +1,46 @@
+/* Layout of the dev-only kitchen page. */
+.dn-kitchen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding: var(--space-5);
+}
+
+/* Above the headers, which are sticky within their own frames only. */
+.dn-kitchen-toolbar {
+  position: sticky;
+  top: 0;
+  left: var(--space-5);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+
+/* Room for the open bubbles below their anchors. */
+.dn-kitchen-popovers {
+  display: flex;
+  gap: var(--space-10);
+  padding: var(--space-3) 0 calc(var(--space-10) * 2);
+}
+
+.dn-kitchen-anchor {
+  position: relative;
+  width: 360px;
+}
+
+.dn-kitchen-figure {
+  margin: var(--space-3) 0 0;
+}
+
+.dn-kitchen-caption {
+  color: var(--ink-faint);
+}
+
+/* Exactly data-w wide: an outline takes no width from the header. */
+.dn-kitchen-frame {
+  outline: 1px dashed var(--line-strong);
+}

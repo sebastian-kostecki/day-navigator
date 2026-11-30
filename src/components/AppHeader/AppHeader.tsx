@@ -12,7 +12,7 @@ export type AppHeaderProps = {
 export function AppHeader({ items, onSelect, children }: AppHeaderProps) {
   return (
     <header className="dn-header">
-      <span className="dn-brand">DAY/NAV</span>
+      <span className="brand">DAY/NAV</span>
       <nav className="dn-nav" aria-label="Widoki">
         {items.map((item) => (
           <button
@@ -25,7 +25,7 @@ export function AppHeader({ items, onSelect, children }: AppHeaderProps) {
             onClick={() => onSelect(item.id)}
           >
             {item.key ? (
-              <span className="dn-nav-key" aria-hidden="true">
+              <span className="dn-nav-key kbd" aria-hidden="true">
                 {item.key}
               </span>
             ) : null}

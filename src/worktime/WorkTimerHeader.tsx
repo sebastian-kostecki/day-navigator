@@ -75,7 +75,7 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
 
   return (
     <div className="dn-timer">
-      <span className={running ? "dn-rec" : "dn-rec is-stopped"}>
+      <span className={running ? "dn-rec kbd" : "dn-rec kbd is-stopped"}>
         <span aria-hidden="true">{running ? "●" : "○"}</span> {running ? "REC" : "STOP"}
       </span>
       <span className="clock dn-clock">
@@ -84,7 +84,7 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
       </span>
       {pending ? (
         <div className="dn-timer-confirm" role="group" aria-labelledby="dn-timer-confirm-q">
-          <span id="dn-timer-confirm-q" className="dn-timer-confirm-q">
+          <span id="dn-timer-confirm-q" className="dn-timer-confirm-q code">
             {pending.action === "start" ? "Rozpocząć pracę?" : "Zakończyć pracę?"}
           </span>
           <Button

@@ -368,9 +368,9 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Automated
 
-- [x] 1.1 `npm run lint`, `npm run format:check` and `npm run build` pass
-- [x] 1.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
-- [x] 1.3 `dist/` after `npm run build` contains no `kitchen-header.html`
+- [x] 1.1 `npm run lint`, `npm run format:check` and `npm run build` pass — 783ad88
+- [x] 1.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/` — 783ad88
+- [x] 1.3 `dist/` after `npm run build` contains no `kitchen-header.html` — 783ad88
 
 #### Manual
 
@@ -381,10 +381,10 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Automated
 
-- [ ] 2.1 `npm run lint`, `npm run format:check` and `npm run build` pass
-- [ ] 2.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
-- [ ] 2.3 No colour literals in header files
-- [ ] 2.4 No `font-size` literal left in `AppHeader.css` and `WorkTimerHeader.css`
+- [x] 2.1 `npm run lint`, `npm run format:check` and `npm run build` pass
+- [x] 2.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
+- [x] 2.3 No colour literals in header files
+- [x] 2.4 No `font-size` literal left in `AppHeader.css` and `WorkTimerHeader.css`
 
 #### Manual
 

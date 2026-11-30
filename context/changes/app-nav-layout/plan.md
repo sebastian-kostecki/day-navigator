@@ -374,7 +374,7 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Manual
 
-- [ ] 1.4 Kitchen page renders 168 frames and `measure()` reproduces the baseline
+- [x] 1.4 Kitchen page renders 168 frames and `measure()` reproduces the baseline — 783ad88
 - [ ] 1.5 Both Popover tones render with token colours and close on Escape and click outside
 
 ### Phase 2: Token values
@@ -388,7 +388,7 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Manual
 
-- [ ] 2.5 Kitchen page at 1280 px looks as before (screenshot before/after)
+- [x] 2.5 Kitchen page at 1280 px looks as before (screenshot before/after) — 6209362
 
 ### Phase 3: The one view — one bar
 
@@ -401,8 +401,8 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Manual
 
-- [ ] 3.5 Resting timer states × 6 break states one row at all four widths with the right step
-- [ ] 3.6 Screenshots at 1280 and 800 px attached
+- [x] 3.5 Resting timer states × 6 break states one row at all four widths with the right step — 3b9324e
+- [x] 3.6 Screenshots at 1280 and 800 px attached — 3b9324e
 - [ ] 3.7 Shortcuts, digit-tab names on hover and the pause dialog work in the app
 
 ### Phase 4: States
@@ -415,10 +415,10 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Manual
 
-- [ ] 4.4 `measure()` 168/168 one row, no overflow, spare at 800 px ≥ 8 px recorded
+- [x] 4.4 `measure()` 168/168 one row, no overflow, spare at 800 px ≥ 8 px recorded — 485f637
 - [ ] 4.5 7-state matrix shown or N/A with reason
 - [ ] 4.6 Double click, Escape, timeout and click outside close the question; focus returns
-- [ ] 4.7 Screenshots with question and error popovers attached
+- [x] 4.7 Screenshots with question and error popovers attached — 485f637
 
 ### Phase 5: DS sync and guard
 
@@ -430,5 +430,5 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Manual
 
-- [ ] 5.4 Published DS shows the new AppHeader and Popover cards and updated index
+- [x] 5.4 Published DS shows the new AppHeader and Popover cards and updated index — 048ebc9
 - [ ] 5.5 Built debug app shows no CSP violation with popovers open

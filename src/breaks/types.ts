@@ -37,7 +37,8 @@ export interface BreakStatus {
   /** While `paused`. */
   pausedUntilMs?: number;
   postponeMinutes: number;
-  today: BreakCounts;
+  /** `null` when the app data store could not be read. */
+  today: BreakCounts | null;
 }
 
 /** Mirrors `breaks::commands::BreaksError` (tag "kind", content "detail"). */

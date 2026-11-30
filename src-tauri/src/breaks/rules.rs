@@ -522,7 +522,19 @@ fn settings(
                 m.phase = Phase::Off(OffReason::TimerStopped);
                 out.push(Effect::Changed);
             } else if *before != new {
-                // The interval applies from the current cycle start.
+                // The interval applies from the current cycle start. A due
+                // time moved later gets its heads-up again.
+                if let Phase::Waiting {
+                    cycle_start_ms,
+                    postponed_until_ms,
+                    heads_up_sent,
+                    ..
+                } = &mut m.phase
+                    && due_ms(*cycle_start_ms, *postponed_until_ms, &new)
+                        > due_ms(*cycle_start_ms, *postponed_until_ms, before)
+                {
+                    *heads_up_sent = false;
+                }
                 out.push(Effect::Changed);
             }
         }

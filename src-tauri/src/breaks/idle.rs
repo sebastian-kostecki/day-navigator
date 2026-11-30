@@ -3,7 +3,9 @@
 //! use `FakeIdle` and never the real clock of the machine (like `autostart/
 //! hkcu.rs` and its in-memory registry fake).
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(test)]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Time since the user's last keyboard or mouse input.
 pub trait IdleSource: Send + Sync {
@@ -67,9 +69,11 @@ pub fn chime() {
 }
 
 /// An idle source with a settable value, for tests.
+#[cfg(test)]
 #[derive(Debug, Default)]
 pub struct FakeIdle(AtomicU64);
 
+#[cfg(test)]
 impl FakeIdle {
     pub fn new(idle_ms: u64) -> Self {
         FakeIdle(AtomicU64::new(idle_ms))
@@ -80,6 +84,7 @@ impl FakeIdle {
     }
 }
 
+#[cfg(test)]
 impl IdleSource for FakeIdle {
     fn idle_ms(&self) -> Option<u64> {
         Some(self.0.load(Ordering::Relaxed))

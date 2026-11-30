@@ -23,8 +23,9 @@ export function breakIndicatorText(status: BreakStatus, nowMs: number): string |
     case "waiting": {
       const label = status.nextKind === "long" ? "Długa przerwa" : "Przerwa";
       if (status.nextAtMs === undefined) return label;
-      const minutes = Math.ceil((status.nextAtMs - nowMs) / 60_000);
-      return minutes < 1 ? `${label} za <1 min` : `${label} za ${minutes} min`;
+      const remainingMs = status.nextAtMs - nowMs;
+      if (remainingMs < 60_000) return `${label} za <1 min`;
+      return `${label} za ${Math.ceil(remainingMs / 60_000)} min`;
     }
   }
 }

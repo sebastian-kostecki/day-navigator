@@ -7,8 +7,8 @@ use crate::settings::BreakSettings;
 const MIN: i64 = 60_000;
 const SEC: i64 = 1000;
 const T0: i64 = 1_000_000;
-/// The scheduler never sleeps longer than this between ticks, and a longer
-/// gap counts as idle.
+/// The scheduler never sleeps longer than 15 s between ticks, so a gap of this
+/// size or longer counts as idle.
 const STEP: i64 = 30 * SEC;
 
 fn work() -> Facts {
@@ -176,7 +176,7 @@ fn default_cycle_is_micro_micro_long_then_micro() {
 }
 
 #[test]
-fn micro_at_20_and_40_minutes_and_long_at_60_with_the_timer_across_breaks() {
+fn the_first_micro_break_opens_at_20_minutes() {
     let mut sim = Sim::started();
     let fx = sim.tick_at(T0 + 20 * MIN, work());
     assert_eq!(fx, [Effect::ShowBreak, Effect::Changed]);
@@ -964,6 +964,27 @@ fn a_new_interval_applies_from_the_current_cycle_start() {
     assert!(
         sim.tick_at(T0 + 40 * MIN, work())
             .contains(&Effect::ShowBreak)
+    );
+}
+
+#[test]
+fn a_reload_that_lengthens_the_interval_gives_the_heads_up_again() {
+    let mut sim = Sim::started();
+    let due = T0 + 20 * MIN;
+    assert_eq!(
+        sim.tick_at(due - 10 * SEC, work()),
+        [Effect::HeadsUp(BreakKind::Micro)]
+    );
+    let slow = BreakSettings {
+        micro_every_minutes: 40,
+        ..BreakSettings::default()
+    };
+    sim.send(Input::Settings(Ok(slow)));
+    sim.s = slow;
+    assert_eq!(sim.tick_at(due, work()), []);
+    assert_eq!(
+        sim.tick_at(T0 + 40 * MIN - 10 * SEC, work()),
+        [Effect::HeadsUp(BreakKind::Micro)]
     );
 }
 

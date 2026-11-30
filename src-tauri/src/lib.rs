@@ -195,7 +195,9 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == breaks::engine::BREAK_WINDOW
             {
-                // Alt+F4 on the break counts as "Pomiń". Dispatch off the main thread.
+                // The window is non-focusable (`WS_EX_NOACTIVATE`), so Alt+F4 reaches it
+                // only after the user clicked it. This keeps a close from destroying
+                // the window and counts it as "Pomiń". Dispatch off the main thread.
                 api.prevent_close();
                 let app = window.app_handle().clone();
                 tauri::async_runtime::spawn_blocking(move || {

@@ -282,8 +282,10 @@ pub(crate) fn now_ms() -> i64 {
 }
 
 /// How long the thread waits: until `deadline`, between `MIN_WAIT_MS` and
-/// `MAX_WAIT_MS`.
-pub(crate) fn wait_for(deadline: Option<i64>, now_ms: i64) -> Duration {
+/// `MAX_WAIT_MS`; `MAX_WAIT_MS` when the round fed no tick.
+pub(crate) fn wait_for(deadline: Option<i64>, now_ms: i64, fed_tick: bool) -> Duration {
+    // A round that fed no Tick cannot consume a past deadline: wait the maximum.
+    let deadline = if fed_tick { deadline } else { None };
     let ms = deadline
         .map_or(MAX_WAIT_MS, |d| d.saturating_sub(now_ms))
         .clamp(MIN_WAIT_MS, MAX_WAIT_MS);
@@ -320,10 +322,10 @@ fn run_loop(app: AppHandle, settings_path: Option<PathBuf>, rx: Receiver<()>) {
     // The last timer and day facts read, for a round whose store read fails.
     let mut last: Option<(bool, bool)> = None;
     loop {
-        round(&app, &settings_path, &mut last);
+        let fed_tick = round(&app, &settings_path, &mut last);
         let wait = {
             let engine = app.state::<BreakEngine>();
-            wait_for(engine.next_deadline(), now_ms())
+            wait_for(engine.next_deadline(), now_ms(), fed_tick)
         };
         match rx.recv_timeout(wait) {
             Ok(()) => while rx.try_recv().is_ok() {},
@@ -334,8 +336,12 @@ fn run_loop(app: AppHandle, settings_path: Option<PathBuf>, rx: Receiver<()>) {
 }
 
 /// One round: apply the `breaks` block if it changed on disk, read the facts,
-/// feed one tick.
-fn round(app: &AppHandle, settings_path: &Option<PathBuf>, last: &mut Option<(bool, bool)>) {
+/// feed one tick. Returns whether a tick was fed.
+fn round(
+    app: &AppHandle,
+    settings_path: &Option<PathBuf>,
+    last: &mut Option<(bool, bool)>,
+) -> bool {
     let engine = app.state::<BreakEngine>();
     // An unresolved config dir gives the defaults, like the reminders. An
     // invalid block turns breaks off; the "Przerwy" health source reports it.
@@ -346,7 +352,7 @@ fn round(app: &AppHandle, settings_path: &Option<PathBuf>, last: &mut Option<(bo
     engine.dispatch(app, Input::Settings(block), now_ms());
 
     let Some((running, workday)) = read_facts(app, settings_path, last) else {
-        return;
+        return false;
     };
     let facts = Facts {
         running,
@@ -354,6 +360,12 @@ fn round(app: &AppHandle, settings_path: &Option<PathBuf>, last: &mut Option<(bo
         idle_ms: engine.idle_ms(),
     };
     engine.dispatch(app, Input::Tick(facts), now_ms());
+    true
+}
+
+/// Whether the breaks run on a day of this kind: workdays and half days off.
+fn breaks_workday(kind: DayKind) -> bool {
+    matches!(kind, DayKind::Workday | DayKind::HalfDayOff)
 }
 
 /// `(timer running, today is a Workday or HalfDayOff)`. A failed read falls
@@ -377,10 +389,7 @@ fn read_facts(
     // The store lock is released here.
     match facts {
         Ok(f) => {
-            let read = (
-                f.running.is_some(),
-                matches!(f.day_kind, DayKind::Workday | DayKind::HalfDayOff),
-            );
+            let read = (f.running.is_some(), breaks_workday(f.day_kind));
             *last = Some(read);
             Some(read)
         }
@@ -670,7 +679,7 @@ mod tests {
 
     #[test]
     fn the_wait_is_clamped_between_the_floor_and_fifteen_seconds() {
-        let ms = |d, now| wait_for(d, now).as_millis();
+        let ms = |d, now| wait_for(d, now, true).as_millis();
         assert_eq!(ms(None, 0), 15_000);
         assert_eq!(ms(Some(1_000_000), 0), 15_000);
         assert_eq!(ms(Some(5_000), 0), 5_000);
@@ -678,6 +687,27 @@ mod tests {
         // A deadline already past never spins.
         assert_eq!(ms(Some(0), 10_000), 250);
         assert_eq!(ms(Some(i64::MIN), i64::MAX), 250);
+    }
+
+    #[test]
+    fn a_round_without_a_tick_waits_the_maximum_whatever_the_deadline() {
+        assert_eq!(wait_for(Some(0), 10_000, false).as_millis(), 15_000);
+        assert_eq!(wait_for(Some(5_000), 0, false).as_millis(), 15_000);
+        assert_eq!(wait_for(None, 0, false).as_millis(), 15_000);
+    }
+
+    #[test]
+    fn breaks_run_on_workdays_and_half_days_off_only() {
+        for kind in [
+            DayKind::Workday,
+            DayKind::HalfDayOff,
+            DayKind::Weekend,
+            DayKind::Holiday,
+            DayKind::DayOff,
+        ] {
+            let expected = matches!(kind, DayKind::Workday | DayKind::HalfDayOff);
+            assert_eq!(breaks_workday(kind), expected, "{kind:?}");
+        }
     }
 
     #[test]

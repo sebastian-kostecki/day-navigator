@@ -75,11 +75,12 @@ pub struct BreakStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused_until_ms: Option<i64>,
     pub postpone_minutes: u32,
-    pub today: BreakCounts,
+    /// `null` when the store could not be read.
+    pub today: Option<BreakCounts>,
 }
 
 impl BreakStatus {
-    pub fn from_core(core: BreakStatusCore, s: &BreakSettings, today: BreakCounts) -> Self {
+    pub fn from_core(core: BreakStatusCore, s: &BreakSettings, today: Option<BreakCounts>) -> Self {
         let (phase, off_reason, kind, started_at_ms) = match core.phase {
             Phase::Off(reason) => (PhaseName::Off, Some(reason.into()), None, None),
             Phase::Waiting { .. } => (PhaseName::Waiting, None, None, None),
@@ -133,9 +134,25 @@ mod tests {
         serde_json::to_value(BreakStatus::from_core(
             core,
             &BreakSettings::default(),
-            counts,
+            Some(counts),
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn unreadable_counts_serialize_as_null_and_keep_the_phase_fields() {
+        let mut c = core(Phase::OnBreak {
+            kind: BreakKind::Micro,
+            started_ms: 1_000,
+            ends_ms: 21_000,
+            can_postpone: true,
+        });
+        c.ends_at_ms = Some(21_000);
+        let v = serde_json::to_value(BreakStatus::from_core(c, &BreakSettings::default(), None))
+            .unwrap();
+        assert!(v["today"].is_null());
+        assert_eq!(v["phase"], "onBreak");
+        assert_eq!(v["endsAtMs"], 21_000);
     }
 
     #[test]

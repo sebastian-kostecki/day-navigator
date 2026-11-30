@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Button } from "../components";
+import { useState } from "react";
+import { Button, useNow } from "../components";
 import { postponeBreak, skipBreak } from "../breaks/api";
 import { pickIdea } from "../breaks/ideas";
 import { useBreakStatus } from "../breaks/useBreakStatus";
@@ -15,14 +15,11 @@ function mmss(ms: number): string {
 /** The page of the `break` window: title, countdown, one idea, two buttons. */
 export function BreakWindow() {
   const status = useBreakStatus();
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const onBreak = status.state === "loaded" && status.status.phase === "onBreak";
+  // Ticks only while a break is open; the last value is kept otherwise.
+  const now = useNow(onBreak ? 1000 : null);
   // An action failure: the break stays open, the buttons stay usable.
   const [actionError, setActionError] = useState(false);
-
-  useEffect(() => {
-    const handle = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(handle);
-  }, []);
 
   if (status.state === "loading") {
     return <main className="dn-break" aria-busy="true" />;
@@ -43,6 +40,8 @@ export function BreakWindow() {
     return <main className="dn-break" />;
   }
 
+  // `now` may be stale from before this break opened; a break never starts in the future.
+  const nowMs = Math.max(now, s.startedAtMs ?? 0);
   const idea = pickIdea(s.kind, s.startedAtMs ?? 0);
   const act = (run: () => Promise<unknown>) => {
     setActionError(false);

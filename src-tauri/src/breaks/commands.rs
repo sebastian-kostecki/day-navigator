@@ -1,8 +1,8 @@
 //! Tauri commands for the break rhythm: thin async wrappers over the engine.
 //! Each runs on the blocking pool; an action goes through
 //! `BreakEngine::dispatch` (its effects run there), wakes the thread, then the
-//! status is read with today's counts from the store. Errors are logged by
-//! kind only.
+//! status is read with today's counts from the store (best effort: a failed
+//! read leaves them out). Errors are logged by kind only.
 
 use chrono::Local;
 use serde::Serialize;
@@ -69,9 +69,21 @@ async fn run(app: AppHandle, action: Option<Input>) -> Result<BreakStatus, Break
         };
         let settings = engine.settings();
         let today = Local::now().date_naive();
-        let counts = app
+        // Best effort: a store error must not turn a stepped engine into a failure.
+        let counts = match app
             .state::<StoreHandle>()
-            .with_store(today, |s| s.read(|c| events::break_counts(c, today)))?;
+            .with_store(today, |s| s.read(|c| events::break_counts(c, today)))
+        {
+            Ok(counts) => Some(counts),
+            Err(StoreError::Busy) => {
+                log::debug!("breaks: counts busy");
+                None
+            }
+            Err(e) => {
+                log::warn!("breaks: counts unavailable: {}", e.kind());
+                None
+            }
+        };
         Ok(BreakStatus::from_core(core, &settings, counts))
     })
     .await;

@@ -90,8 +90,8 @@ closer to Stretchly than to pomodoro:
   break; all of it is set in the **Przerwy** section of the settings dialog (the `breaks` block);
 - 10 seconds before a break a Windows notification warns you, then a small always-on-top window
   shows the countdown and an idea for the break. It never takes the keyboard, so typing in
-  another app carries on. At zero it chimes and closes; "Pomiń" (or Alt+F4) skips the break,
-  "Odłóż" postpones it once;
+  another app carries on. At zero it chimes and closes; "Pomiń" skips the break (closing the
+  window counts as a skip too), "Odłóż" postpones it once;
 - time away from the keyboard counts as a natural break: 2 minutes of idle restarts the
   countdown, and as long as a long break resets the whole cycle. Nothing is logged for it;
 - the header shows the next break ("Przerwa za 12 min"); click it to pause the breaks for 30

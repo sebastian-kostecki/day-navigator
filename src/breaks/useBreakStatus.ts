@@ -6,7 +6,7 @@ import { BREAKS_CHANGED, type BreakStatus } from "./types";
 export type BreakStatusState =
   | { state: "loading" }
   | { state: "loaded"; status: BreakStatus }
-  | { state: "error"; message: string };
+  | { state: "error"; message: string; lastOkAt: number | null; retry: () => void };
 
 /**
  * The break status, refetched on `breaks-changed`. Same pattern as
@@ -17,10 +17,15 @@ export function useBreakStatus(): BreakStatusState {
   const [value, setValue] = useState<BreakStatusState>({ state: "loading" });
   const issued = useRef(0);
   const applied = useRef(0);
+  const lastOkAt = useRef<number | null>(null);
+  // Bumped by retry to redo the subscribe and the load together.
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
 
   const apply = useCallback((id: number, next: BreakStatusState) => {
     if (id < applied.current) return;
     applied.current = id;
+    if (next.state === "loaded") lastOkAt.current = Date.now();
     setValue(next);
   }, []);
 
@@ -29,9 +34,14 @@ export function useBreakStatus(): BreakStatusState {
     try {
       apply(id, { state: "loaded", status: await breakStatus() });
     } catch (e) {
-      apply(id, { state: "error", message: breaksErrorMessage(e) });
+      apply(id, {
+        state: "error",
+        message: breaksErrorMessage(e),
+        lastOkAt: lastOkAt.current,
+        retry,
+      });
     }
-  }, [apply]);
+  }, [apply, retry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +67,12 @@ export function useBreakStatus(): BreakStatusState {
       })
       .catch((e) => {
         if (cancelled) return;
-        apply(++issued.current, { state: "error", message: breaksErrorMessage(e) });
+        apply(++issued.current, {
+          state: "error",
+          message: breaksErrorMessage(e),
+          lastOkAt: lastOkAt.current,
+          retry,
+        });
       });
 
     return () => {
@@ -66,7 +81,7 @@ export function useBreakStatus(): BreakStatusState {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh, apply]);
+  }, [refresh, apply, retry, attempt]);
 
   return value;
 }

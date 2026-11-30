@@ -20,11 +20,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{Local, NaiveDate};
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::breaks::{Input, PauseLength};
 use crate::events::{self, EventError};
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
@@ -201,6 +202,81 @@ impl TrayWorkItem {
     }
 }
 
+/// The items of the "Przerwy" submenu. `applied` is the state last written to
+/// them; an unchanged state is not written again.
+struct TrayBreakItems {
+    line: MenuItem<tauri::Wry>,
+    pause: [MenuItem<tauri::Wry>; 3],
+    resume: MenuItem<tauri::Wry>,
+    applied: Mutex<Option<tray_view::BreakMenu>>,
+}
+
+impl TrayBreakItems {
+    fn applied(&self) -> Option<tray_view::BreakMenu> {
+        self.applied
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    fn set_applied(&self, menu: Option<tray_view::BreakMenu>) {
+        *self.applied.lock().unwrap_or_else(|p| p.into_inner()) = menu;
+    }
+}
+
+/// Dispatches a tray break action off the main thread (it writes to the store
+/// through the effects) and wakes the break thread. Never panics: a missing
+/// engine is a no-op.
+fn run_break_action(app: &AppHandle, input: crate::breaks::Input) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(engine) = app.try_state::<crate::breaks::BreakEngine>() {
+            engine.dispatch(&app, input, crate::breaks::engine::now_ms());
+            engine.wake();
+        }
+    });
+}
+
+/// Updates the "Przerwy" submenu from the engine's status. Menu setters run
+/// only here (the health thread), like the work item's.
+fn update_break_items(app: &AppHandle) {
+    let Some(items) = app.try_state::<TrayBreakItems>() else {
+        return;
+    };
+    let Some(engine) = app.try_state::<crate::breaks::BreakEngine>() else {
+        return;
+    };
+    let status = engine.status_core(crate::breaks::engine::now_ms());
+    let menu = tray_view::break_menu(&status, &Local);
+    if items.applied().as_ref() == Some(&menu) {
+        return;
+    }
+    items.set_applied(None);
+    let mut ok = items
+        .line
+        .set_text(&menu.line)
+        .inspect_err(|e| log::warn!("health: tray break line failed: {e}"))
+        .is_ok();
+    for item in &items.pause {
+        ok &= item
+            .set_enabled(menu.pause_enabled)
+            .inspect_err(|e| log::warn!("health: tray break pause enable failed: {e}"))
+            .is_ok();
+    }
+    ok &= items
+        .resume
+        .set_enabled(menu.resume_enabled)
+        .inspect_err(|e| log::warn!("health: tray break resume enable failed: {e}"))
+        .is_ok();
+    if ok {
+        items.set_applied(Some(menu));
+    }
+}
+
+fn pause_input(length: crate::breaks::PauseLength) -> crate::breaks::Input {
+    crate::breaks::Input::Pause { minutes: length }
+}
+
 /// Runs a tray START/STOP through the shared functions. `AlreadyRunning` /
 /// `NotRunning` mean the counter changed elsewhere: refresh only, no toast.
 /// A successful STOP shows the end-of-day toast (today's time, month deviation).
@@ -244,7 +320,53 @@ pub fn build_tray(app: &tauri::App) -> tauri::Result<mpsc::Receiver<()>> {
     let open = MenuItem::with_id(app, "open", "Otwórz", true, None::<&str>)?;
     let check = MenuItem::with_id(app, "check", "Sprawdź teraz", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Zakończ", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&work, &separator, &open, &check, &quit])?;
+    let break_line = MenuItem::with_id(
+        app,
+        "breaks-line",
+        "Przerwy: wczytywanie…",
+        false,
+        None::<&str>,
+    )?;
+    let pause_30 = MenuItem::with_id(
+        app,
+        "breaks-pause-30",
+        "Wstrzymaj na 30 min",
+        false,
+        None::<&str>,
+    )?;
+    let pause_60 = MenuItem::with_id(
+        app,
+        "breaks-pause-60",
+        "Wstrzymaj na 1 h",
+        false,
+        None::<&str>,
+    )?;
+    let pause_120 = MenuItem::with_id(
+        app,
+        "breaks-pause-120",
+        "Wstrzymaj na 2 h",
+        false,
+        None::<&str>,
+    )?;
+    let resume = MenuItem::with_id(app, "breaks-resume", "Wznów", false, None::<&str>)?;
+    let breaks_menu = Submenu::with_id_and_items(
+        app,
+        "breaks",
+        "Przerwy",
+        true,
+        &[&break_line, &pause_30, &pause_60, &pause_120, &resume],
+    )?;
+    // Filled from the engine's status by the first health round.
+    app.manage(TrayBreakItems {
+        line: break_line,
+        pause: [pause_30, pause_60, pause_120],
+        resume,
+        applied: Mutex::new(None),
+    });
+    let menu = Menu::with_items(
+        app,
+        &[&work, &breaks_menu, &separator, &open, &check, &quit],
+    )?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(tray_image(TrayIconKind::Idle))
@@ -262,6 +384,10 @@ pub fn build_tray(app: &tauri::App) -> tauri::Result<mpsc::Receiver<()>> {
                     tauri::async_runtime::spawn(run_tray_action(app.clone(), action));
                 }
             }
+            "breaks-pause-30" => run_break_action(app, pause_input(PauseLength::M30)),
+            "breaks-pause-60" => run_break_action(app, pause_input(PauseLength::H1)),
+            "breaks-pause-120" => run_break_action(app, pause_input(PauseLength::H2)),
+            "breaks-resume" => run_break_action(app, Input::Resume),
             "open" => show_main(app),
             "check" => {
                 let _ = app.state::<GitlabRefreshState>().wake();
@@ -330,6 +456,7 @@ fn update_tray(app: &AppHandle, snap: &HealthSnapshot, work: &WorkLine) {
             }
         }
     }
+    update_break_items(app);
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };

@@ -3,6 +3,9 @@
 //! state and the work line; nothing here imports `tauri` and nothing reads a
 //! clock or the store.
 
+use chrono::TimeZone;
+
+use crate::breaks::{BreakStatusCore, OffReason, Phase};
 use crate::health::{self, APP_NAME, Notice, Overall, SourceStatus, TOOLTIP_MAX_UTF16, cap_utf16};
 use crate::store::StoreError;
 use crate::work_time::WorkTimeError;
@@ -82,6 +85,66 @@ pub fn work_item(overall: Overall, work: &WorkLine) -> WorkItem {
             text: UNAVAILABLE_TEXT,
             action: None,
         },
+    }
+}
+
+/// The "Przerwy" submenu: its status line and which items are enabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BreakMenu {
+    pub line: String,
+    /// The three pause items.
+    pub pause_enabled: bool,
+    /// "Wznów".
+    pub resume_enabled: bool,
+}
+
+fn clock_in<Tz: TimeZone>(ms: i64, tz: &Tz) -> Option<String>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    tz.timestamp_millis_opt(ms)
+        .single()
+        .map(|t| t.format("%H:%M").to_string())
+}
+
+/// The disabled status line of the "Przerwy" submenu. `Disabled` and
+/// `InvalidSettings` read "Wyłączone"; a stopped timer or a non-working day
+/// reads "Nieaktywne" (the rhythm is on but not running).
+pub fn break_line<Tz: TimeZone>(status: &BreakStatusCore, tz: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    match status.phase {
+        Phase::Off(OffReason::Disabled | OffReason::InvalidSettings) => "Wyłączone".to_string(),
+        Phase::Off(OffReason::TimerStopped | OffReason::NotWorkday) => "Nieaktywne".to_string(),
+        Phase::OnBreak { .. } => "Przerwa trwa".to_string(),
+        Phase::Paused { until_ms } => {
+            let until = status.paused_until_ms.unwrap_or(until_ms);
+            match clock_in(until, tz) {
+                Some(t) => format!("Wstrzymane do {t}"),
+                None => "Wstrzymane".to_string(),
+            }
+        }
+        Phase::Waiting { .. } => match status.next_at_ms.and_then(|ms| clock_in(ms, tz)) {
+            Some(t) => format!("Następna przerwa: {t}"),
+            None => "Następna przerwa".to_string(),
+        },
+    }
+}
+
+/// The submenu state: "Wznów" only while paused; the pause items unless the
+/// breaks are switched off by settings.
+pub fn break_menu<Tz: TimeZone>(status: &BreakStatusCore, tz: &Tz) -> BreakMenu
+where
+    Tz::Offset: std::fmt::Display,
+{
+    BreakMenu {
+        line: break_line(status, tz),
+        pause_enabled: !matches!(
+            status.phase,
+            Phase::Off(OffReason::Disabled | OffReason::InvalidSettings)
+        ),
+        resume_enabled: matches!(status.phase, Phase::Paused { .. }),
     }
 }
 
@@ -316,6 +379,94 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn core(phase: Phase) -> BreakStatusCore {
+        BreakStatusCore {
+            phase,
+            next_kind: None,
+            next_at_ms: None,
+            ends_at_ms: None,
+            can_postpone: false,
+            paused_until_ms: None,
+        }
+    }
+
+    fn waiting(next_at_ms: Option<i64>) -> BreakStatusCore {
+        let mut c = core(Phase::Waiting {
+            cycle_start_ms: 0,
+            slot: 0,
+            postponed_until_ms: None,
+            heads_up_sent: false,
+        });
+        c.next_at_ms = next_at_ms;
+        c
+    }
+
+    #[test]
+    fn break_line_waiting_shows_the_next_time() {
+        // 1970-01-01 in UTC.
+        assert_eq!(
+            break_line(&waiting(Some(10 * H + 5 * M)), &chrono::Utc),
+            "Następna przerwa: 10:05"
+        );
+        assert_eq!(
+            break_line(&waiting(Some(23 * H + 59 * M)), &chrono::Utc),
+            "Następna przerwa: 23:59"
+        );
+        assert_eq!(break_line(&waiting(None), &chrono::Utc), "Następna przerwa");
+    }
+
+    #[test]
+    fn break_line_follows_the_time_zone() {
+        let plus_two = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        assert_eq!(
+            break_line(&waiting(Some(10 * H)), &plus_two),
+            "Następna przerwa: 12:00"
+        );
+    }
+
+    #[test]
+    fn break_line_open_break_and_pause() {
+        let open = core(Phase::OnBreak {
+            kind: crate::breaks::BreakKind::Micro,
+            started_ms: 0,
+            ends_ms: 20_000,
+            can_postpone: true,
+        });
+        assert_eq!(break_line(&open, &chrono::Utc), "Przerwa trwa");
+        let mut paused = core(Phase::Paused {
+            until_ms: 9 * H + 30 * M,
+        });
+        paused.paused_until_ms = Some(9 * H + 30 * M);
+        assert_eq!(break_line(&paused, &chrono::Utc), "Wstrzymane do 09:30");
+    }
+
+    #[test]
+    fn break_line_off_reasons() {
+        for (reason, text) in [
+            (OffReason::Disabled, "Wyłączone"),
+            (OffReason::InvalidSettings, "Wyłączone"),
+            (OffReason::TimerStopped, "Nieaktywne"),
+            (OffReason::NotWorkday, "Nieaktywne"),
+        ] {
+            assert_eq!(break_line(&core(Phase::Off(reason)), &chrono::Utc), text);
+        }
+    }
+
+    #[test]
+    fn break_menu_enables_items_by_phase() {
+        let menu = |phase| break_menu(&core(phase), &chrono::Utc);
+        let off = menu(Phase::Off(OffReason::Disabled));
+        assert!(!off.pause_enabled && !off.resume_enabled);
+        let invalid = menu(Phase::Off(OffReason::InvalidSettings));
+        assert!(!invalid.pause_enabled && !invalid.resume_enabled);
+        let stopped = menu(Phase::Off(OffReason::TimerStopped));
+        assert!(stopped.pause_enabled && !stopped.resume_enabled);
+        let paused = menu(Phase::Paused { until_ms: H });
+        assert!(paused.pause_enabled && paused.resume_enabled);
+        let waiting = break_menu(&waiting(Some(H)), &chrono::Utc);
+        assert!(waiting.pause_enabled && !waiting.resume_enabled);
     }
 
     fn notice(action: TimerAction, e: WorkTimeError) -> Notice {

@@ -231,7 +231,7 @@ No access control changes — current model preserved.
 - Model dostępu bez zmian (`## Access Control Changes`).
 
 ### Rozważone i świadomie NIE wykluczone
-Reszta planu z PRD v2 — przerwy i pomodoro, bloker rozpraszaczy, szybki wpis i skrzynka, poranne „Ułóż plan dnia”. Nie są non-goals, ale żadne FR ich nie obejmuje, więc w tym MVP nie są budowane z braku wymagania, a nie z zakazu.
+Reszta planu z PRD v2 — pomodoro, bloker rozpraszaczy, szybki wpis i skrzynka, poranne „Ułóż plan dnia”. Nie są non-goals, ale żadne FR ich nie obejmuje, więc w tym MVP nie są budowane z braku wymagania, a nie z zakazu. Rytm przerw (mikroprzerwy i długie przerwy w trakcie pracy, wstrzymanie z nagłówka i zasobnika, zapis w dzienniku zdarzeń) dostarcza zmiana `focus-bloker`, także bez FR.
 
 Widok tygodnia jest zbudowany jako panel „Bieżący tydzień” w „Czas pracy” (MS-18), bez nowego FR; norma tygodnia to reguła FR-014.
 

@@ -1,0 +1,17 @@
+.dn-break-indicator {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dn-break-indicator:hover {
+  border-color: var(--line-strong);
+  color: var(--ink-strong);
+}

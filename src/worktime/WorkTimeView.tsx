@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Field, Notice, Panel, Segmented, formatHm, type Stat } from "../components";
+import { BreaksToday } from "../breaks/BreaksToday";
 import { ErrorState } from "../components/ErrorState";
 import { workTimeErrorMessage } from "./api";
 import { DaysTable } from "./DaysTable";
@@ -213,6 +214,7 @@ export default function WorkTimeView() {
         <MonthCopyButton month={month} enabled={report.state === "loaded"} />
       </div>
       <MonthReport state={report} today={todayStat(timer, nowMs)} onRetry={retryReport} />
+      <BreaksToday />
       <div className="dn-columns">
         <div className="dn-col-main wt-stack">
           <Panel title="Wybrany dzień">

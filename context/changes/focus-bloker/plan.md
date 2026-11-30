@@ -556,27 +556,27 @@ Migration v17 rebuilds `events` (today's rows only, by the pruning rule) with wi
 
 #### Automated
 
-- [x] 4.1 Section save tests cover `breaks` (valid save, out-of-range field errors, conflict, unknown keys and order kept)
-- [x] 4.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
+- [x] 4.1 Section save tests cover `breaks` (valid save, out-of-range field errors, conflict, unknown keys and order kept) — 3508f46
+- [x] 4.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build — 3508f46
 
 #### Manual
 
-- [x] 4.3 "Przerwy" is the eighth tab with defaults when absent, and a saved interval takes effect without a restart
-- [x] 4.4 `longEvery: 1` shows a field error and nothing is written
-- [x] 4.5 Turning breaks off during a break closes the window
+- [x] 4.3 "Przerwy" is the eighth tab with defaults when absent, and a saved interval takes effect without a restart — 3508f46
+- [x] 4.4 `longEvery: 1` shows a field error and nothing is written — 3508f46
+- [x] 4.5 Turning breaks off during a break closes the window — 3508f46
 
 ### Phase 5: Header, pause, tray and docs
 
 #### Automated
 
-- [ ] 5.1 `break_line` tests pass: `cargo test tray_view`
-- [ ] 5.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
+- [x] 5.1 `break_line` tests pass: `cargo test tray_view`
+- [x] 5.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
 
 #### Manual
 
-- [ ] 5.3 The header shows "Przerwa za N min" counting down while the timer runs and hides after STOP
-- [ ] 5.4 Header pause shows "Przerwy wstrzymane do HH:MM" in the header and tray with no break, and "Wznów" restarts a full interval
-- [ ] 5.5 The tray pause works with the main window closed
-- [ ] 5.6 Idle ≥ 2 min resets the header countdown with nothing logged
-- [ ] 5.7 "Czas pracy" shows today's done and skipped counts matching the event log
-- [ ] 5.8 The pause dialog's settings link opens the "Przerwy" tab
+- [x] 5.3 The header shows "Przerwa za N min" counting down while the timer runs and hides after STOP
+- [x] 5.4 Header pause shows "Przerwy wstrzymane do HH:MM" in the header and tray with no break, and "Wznów" restarts a full interval
+- [x] 5.5 The tray pause works with the main window closed
+- [x] 5.6 Idle ≥ 2 min resets the header countdown with nothing logged
+- [x] 5.7 "Czas pracy" shows today's done and skipped counts matching the event log
+- [x] 5.8 The pause dialog's settings link opens the "Przerwy" tab

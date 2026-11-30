@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>header width harness</title>
+<link rel="stylesheet" href="../../../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../../../src/styles/layout.css">
+<link rel="stylesheet" href="../../../../src/components/AppHeader/AppHeader.css">
+<link rel="stylesheet" href="../../../../src/components/Button/Button.css">
+<link rel="stylesheet" href="../../../../src/components/Notice/Notice.css">
+<link rel="stylesheet" href="../../../../src/components/Icon/Icon.css">
+<link rel="stylesheet" href="../../../../src/worktime/WorkTimerHeader.css">
+<link rel="stylesheet" href="../../../../src/breaks/BreakIndicator.css">
+<style>.frame{margin-bottom:12px;outline:1px dashed #444}.dn-header{position:static}</style>
+</head>
+<body>
+<div id="out"></div>
+<script>
+const VIEWS = ["Do zrobienia","GitLab","GitHub","Moje zadania","Czas pracy","Źródła"];
+const svg = (s) => `<svg class="dn-icon" width="${s}" height="${s}" viewBox="0 0 24 24"></svg>`;
+const btn = (cls, text) => `<button type="button" class="dn-btn ${cls}">${text}</button>`;
+const TIMER = {
+  loading: `<div class="dn-timer dn-timer-note">Czas pracy: wczytywanie…</div>`,
+  error: `<div class="dn-notice dn-notice-error is-compact has-action dn-timer-error">${svg(14)}<div class="dn-notice-body"><div class="dn-notice-text">Czas pracy niedostępny: Dane aplikacji są chwilowo zajęte — spróbuj ponownie. (ostatnio OK 08:52)</div></div>${btn("dn-btn-secondary dn-btn-sm dn-notice-action","Spróbuj ponownie")}</div>`,
+  stopped: `<div class="dn-timer"><span class="dn-rec is-stopped"><span>○</span> STOP</span><span class="clock dn-clock"><span class="dn-sr-only">Dziś: </span>00:00:00</span>${btn("dn-btn-primary dn-btn-lg dn-btn-mono","START")}</div>`,
+  running: `<div class="dn-timer"><span class="dn-rec"><span>●</span> REC</span><span class="clock dn-clock"><span class="dn-sr-only">Dziś: </span>05:12:34</span>${btn("dn-btn-secondary dn-btn-lg dn-btn-mono","STOP")}</div>`,
+  confirm: `<div class="dn-timer"><span class="dn-rec"><span>●</span> REC</span><span class="clock dn-clock"><span class="dn-sr-only">Dziś: </span>05:12:34</span><div class="dn-timer-confirm"><span class="dn-timer-confirm-q">Zakończyć pracę?</span>${btn("dn-btn-secondary dn-btn-lg dn-btn-mono","TAK, STOP")}${btn("dn-btn-secondary dn-btn-lg","Anuluj")}</div></div>`,
+  actionError: `<div class="dn-timer"><span class="dn-rec"><span>●</span> REC</span><span class="clock dn-clock"><span class="dn-sr-only">Dziś: </span>05:12:34</span>${btn("dn-btn-secondary dn-btn-lg dn-btn-mono","STOP")}<div class="dn-notice dn-notice-error is-compact dn-timer-action-error">${svg(14)}<div class="dn-notice-body"><div class="dn-notice-text">Zegar systemowy wskazuje czas sprzed początku wpisu — STOP zadziała, gdy zegar go dogoni</div></div></div></div>`,
+};
+const BREAK = {
+  off: "",
+  waiting: "Przerwa za 45 min",
+  waitingLong: "Długa przerwa za 120 min",
+  paused: "Przerwy wstrzymane do 14:30",
+  pausedIndef: "Przerwy wstrzymane",
+  onBreak: "Przerwa trwa",
+};
+function header(timer, brk) {
+  const nav = VIEWS.map((l,i)=>`<button type="button" class="dn-nav-item${i===0?" is-active":""}"><span class="dn-nav-key">${i+1}</span>${l}</button>`).join("");
+  const b = BREAK[brk] ? `<button type="button" class="dn-break-indicator">${BREAK[brk]}</button>` : "";
+  return `<header class="dn-header"><span class="dn-brand">DAY/NAV</span><nav class="dn-nav">${nav}</nav>${TIMER[timer]}${b}${btn("dn-btn-secondary dn-btn-md dn-btn-icon", svg(16))}</header>`;
+}
+const WIDTHS = [800, 1024, 1280, 1600];
+const out = document.getElementById("out");
+for (const w of WIDTHS) for (const t of Object.keys(TIMER)) for (const b of Object.keys(BREAK)) {
+  const f = document.createElement("div");
+  f.className = "frame"; f.style.width = w + "px"; f.dataset.w = w; f.dataset.t = t; f.dataset.b = b;
+  f.innerHTML = header(t, b);
+  out.appendChild(f);
+}
+function natural(el) {
+  const c = el.cloneNode(true);
+  c.style.cssText += ";position:absolute;visibility:hidden;width:max-content;flex:none;margin:0";
+  document.body.appendChild(c);
+  const r = c.getBoundingClientRect().width; c.remove(); return Math.round(r);
+}
+window.measure = () => document.fonts.ready.then(() => {
+  const rows = [];
+  for (const f of document.querySelectorAll(".frame")) {
+    const h = f.querySelector(".dn-header");
+    const kids = [...h.children];
+    const tops = new Set(kids.map(k => Math.round(k.getBoundingClientRect().top)));
+    const navItems = [...h.querySelectorAll(".dn-nav-item")];
+    const navRows = new Set(navItems.map(k => Math.round(k.getBoundingClientRect().top))).size;
+    rows.push({ w:+f.dataset.w, t:f.dataset.t, b:f.dataset.b, height: Math.round(h.getBoundingClientRect().height), headerRows: tops.size, navRows });
+  }
+  // natural widths per slot (from the 1600 frames)
+  const slots = {};
+  const f0 = document.querySelector('.frame[data-w="1600"][data-t="running"][data-b="off"] .dn-header');
+  slots.brand = natural(f0.querySelector(".dn-brand"));
+  slots.navItems = [...f0.querySelectorAll(".dn-nav-item")].map(natural);
+  slots.nav = natural(f0.querySelector(".dn-nav"));
+  slots.settings = natural(f0.lastElementChild);
+  const cs = getComputedStyle(f0);
+  slots.headerPadding = cs.paddingLeft + " " + cs.paddingRight; slots.headerGap = cs.columnGap;
+  slots.timer = {}; for (const t of Object.keys(TIMER)) slots.timer[t] = natural(document.querySelector(`.frame[data-w="1600"][data-t="${t}"][data-b="off"] .dn-header`).children[2]);
+  slots.brk = {}; for (const b of Object.keys(BREAK)) { const e = document.querySelector(`.frame[data-w="1600"][data-t="running"][data-b="${b}"] .dn-break-indicator`); slots.brk[b] = e ? natural(e) : 0; }
+  return { fonts: [...document.fonts].filter(x=>x.status==="loaded").map(x=>x.family+" "+x.weight), slots, rows };
+});
+</script>
+</body>
+</html>

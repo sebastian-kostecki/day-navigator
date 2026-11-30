@@ -43,7 +43,7 @@ use tauri::{AppHandle, Manager};
 use crate::cli::{CliRunner, GitlabConfig, GitlabHost};
 use crate::events::{self, EventError, NewEvent};
 use crate::gitlab::fetch::{closed_window, fetch_assigned, fetch_recently_closed};
-use crate::gitlab::filter::GitlabFilter;
+use crate::gitlab::filter::{GitlabFilter, project_path};
 use crate::gitlab::{
     self, AssignedItems, ClosedItem, ClosedSection, FilteredOut, GitlabError, GitlabItem,
     GitlabSnapshot, ItemKind,
@@ -133,6 +133,84 @@ impl GitlabRefreshState {
     /// short lock.
     pub fn snapshot(&self) -> GitlabSnapshot {
         self.cell.snapshot()
+    }
+
+    /// The issue with this exact `reference` as the lists know it, for opening
+    /// its note: the kept full list first (hidden issues included), then the
+    /// closed section of the snapshot. Read-only; takes `kept_full` alone, then
+    /// the snapshot lock, never both.
+    pub(crate) fn issue_note_item(&self, reference: &str) -> Option<GitlabItem> {
+        let kept = self
+            .kept_full
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(|full| {
+                full.issues
+                    .iter()
+                    .chain(&full.hidden_issues)
+                    .find(|i| i.kind == ItemKind::Issue && i.reference == reference)
+                    .cloned()
+            });
+        if kept.is_some() {
+            return kept;
+        }
+        self.snapshot().closed?.items.into_iter().find_map(|c| {
+            (c.item.kind == ItemKind::Issue && c.item.reference == reference).then_some(c.item)
+        })
+    }
+
+    /// The listed issues with this `iid` from a project other than the one of
+    /// `reference` (an iid is unique only inside its project), so that their
+    /// notes are not taken for this issue's: the same lists as
+    /// `issue_note_item`, read-only, with the same locking.
+    pub(crate) fn issues_sharing_iid(&self, reference: &str, iid: u64) -> Vec<GitlabItem> {
+        let own_path = reference.rsplit_once('#').map(|(path, _)| path);
+        let shares = |i: &GitlabItem| {
+            i.kind == ItemKind::Issue && i.iid == iid && project_path(i) != own_path
+        };
+        let mut found: Vec<GitlabItem> = self
+            .kept_full
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .map(|full| {
+                full.issues
+                    .iter()
+                    .chain(&full.hidden_issues)
+                    .filter(|i| shares(i))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(closed) = self.snapshot().closed {
+            found.extend(
+                closed
+                    .items
+                    .into_iter()
+                    .map(|c| c.item)
+                    .filter(|i| shares(i)),
+            );
+        }
+        found
+    }
+
+    /// True once a round has produced a kept list (it stays through failed
+    /// rounds). Without one, an unknown issue may only be "not loaded yet".
+    pub(crate) fn has_kept_list(&self) -> bool {
+        self.kept_full
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some()
+    }
+
+    /// A state with a kept list and a closed section, for the issue-note tests.
+    #[cfg(test)]
+    pub(crate) fn seeded(full: Option<AssignedItems>, closed: Option<ClosedSection>) -> Self {
+        let (state, _rx) = Self::new();
+        *state.kept_full.lock().unwrap() = full;
+        state.cell.write().closed = closed;
+        state
     }
 
     /// Asks the refresh thread for a round. Bursts coalesce; fails only when the

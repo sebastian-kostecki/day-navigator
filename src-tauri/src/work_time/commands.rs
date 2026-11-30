@@ -112,6 +112,8 @@ pub(crate) fn notify(app: &AppHandle) {
     }
     // Every work-time write wakes the health round, the tray's only writer.
     crate::runtime::refresh_tray(app);
+    // The break rhythm follows the timer, the day kind and the calendar.
+    crate::breaks::wake(app);
 }
 
 #[tauri::command]

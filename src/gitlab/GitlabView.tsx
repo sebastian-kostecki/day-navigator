@@ -25,6 +25,7 @@ import { ErrorState } from "../components/ErrorState";
 import { gitlabKey } from "../todo/keys";
 import { TodoAddButton } from "../todo/TodoAddButton";
 import { TodoPicksNotices } from "../todo/TodoPicksNotices";
+import { useSettingsDialog } from "../settings/useSettingsDialog";
 import { useTodoPicks, type TodoPicks } from "../todo/useTodoPicks";
 import { openGitlabItem } from "./api";
 import { GitlabFilterBar } from "./GitlabFilterBar";
@@ -83,6 +84,8 @@ type RowActions = {
   hide: (kind: ItemKind, id: number) => void;
   unhide: (kind: ItemKind, id: number) => void;
   dismiss: (kind: ItemKind, id: number) => void;
+  /** Opens an issue's note in Obsidian; errors land in the view's action notice. */
+  openNote: (reference: string) => void;
 };
 
 type TableRow = {
@@ -149,11 +152,14 @@ function GitlabRow({
   row,
   now,
   actions,
+  openNote,
 }: {
   row: TableRow;
   now: number;
   /** Hide, unhide and dismiss buttons when given; the "Do zrobienia" button is on every row. */
   actions?: RowActions;
+  /** An issue title opens its note; given to every table, the closed one included. */
+  openNote: (reference: string) => void;
 }) {
   const { item, hidden = false } = row;
   const { selection, toggle } = useGitlabListView();
@@ -171,7 +177,15 @@ function GitlabRow({
         {nr}
       </DataTableCell>
       <DataTableCell className="gitlab-col-title">
-        {url ? (
+        {item.kind === "issue" ? (
+          <button
+            type="button"
+            className="link-button gitlab-title-text"
+            onClick={() => openNote(item.reference)}
+          >
+            {item.title}
+          </button>
+        ) : url ? (
           <button
             type="button"
             className="link-button gitlab-title-text"
@@ -232,6 +246,17 @@ function GitlabRow({
         {formatChange(at, now)}
       </DataTableCell>
       <DataTableCell className="gitlab-col-actions">
+        {item.kind === "issue" && url && (
+          <Button
+            variant="quiet"
+            size="sm"
+            iconOnly
+            icon="external"
+            aria-label={`Otwórz w GitLabie: ${item.title}`}
+            title="Otwórz w GitLabie"
+            onClick={() => void openGitlabItem(url)}
+          />
+        )}
         {actions && <RowButtons item={item} hidden={hidden} actions={actions} />}
         {actions && (todoFound || !hidden) && (
           <TodoAddButton
@@ -256,12 +281,14 @@ function GitlabTable({
   now,
   whenHeader = "Zmiana",
   actions,
+  openNote,
 }: {
   label: string;
   rows: TableRow[];
   now: number;
   whenHeader?: string;
   actions?: RowActions;
+  openNote: (reference: string) => void;
 }) {
   return (
     <DataTable label={label} className="gitlab-table">
@@ -290,6 +317,7 @@ function GitlabTable({
           row={row}
           now={now}
           actions={actions}
+          openNote={openNote}
         />
       ))}
     </DataTable>
@@ -336,12 +364,14 @@ function ClosedBlock({
   selection,
   clear,
   now,
+  openNote,
 }: {
   closed: ClosedSection;
   kind: KindFilter;
   selection: ViewSelection;
   clear: () => void;
   now: number;
+  openNote: (reference: string) => void;
 }) {
   const oneDay = closed.days === 1;
   const ofKind = closed.items.filter((i) => matchesKind(i, kind));
@@ -371,6 +401,7 @@ function ClosedBlock({
           rows={items.map((item) => ({ item, at: item.closedAt }))}
           now={now}
           whenHeader="Zamknięte"
+          openNote={openNote}
         />
       )}
     </Panel>
@@ -421,6 +452,7 @@ function ReviewBlock({
           rows={rows.map((item) => ({ item }))}
           now={now}
           actions={actions}
+          openNote={actions.openNote}
         />
       )}
     </Panel>
@@ -579,7 +611,13 @@ function Lists({
               <p className="dn-empty">{emptyText(kind, filterActive)}</p>
             )
           ) : (
-            <GitlabTable label="Przypisane z GitLaba" rows={rows} now={now} actions={actions} />
+            <GitlabTable
+              label="Przypisane z GitLaba"
+              rows={rows}
+              now={now}
+              actions={actions}
+              openNote={actions.openNote}
+            />
           )}
         </Panel>
         <p className="meta gitlab-footnote">
@@ -609,7 +647,14 @@ function Lists({
         />
       )}
       {closed && (
-        <ClosedBlock closed={closed} kind={kind} selection={selection} clear={clear} now={now} />
+        <ClosedBlock
+          closed={closed}
+          kind={kind}
+          selection={selection}
+          clear={clear}
+          now={now}
+          openNote={actions.openNote}
+        />
       )}
     </div>
   );
@@ -623,11 +668,14 @@ export function GitlabView() {
     refreshError,
     retry,
     actionError,
+    noteNotConfigured,
+    openNote,
     busy,
     hide,
     unhide,
     dismiss,
   } = useGitlab();
+  const { openAt } = useSettingsDialog();
   const todo = useTodoPicks();
   const now = useNow(RELATIVE_TICK_MS);
 
@@ -656,7 +704,7 @@ export function GitlabView() {
   const { state, items, lastSuccessMs, refreshing, hiddenCheckFailed, ownCommentsKnown } = snapshot;
   // The tick can lag a fresh snapshot; never show a refresh "in the future".
   const nowMs = Math.max(now, lastSuccessMs ?? 0);
-  const actions: RowActions = { todo, busy, hide, unhide, dismiss };
+  const actions: RowActions = { todo, busy, hide, unhide, dismiss, openNote };
   // Filtered-out hidden issues are still checked for comments, so they count.
   const hasHidden =
     (items?.hiddenIssues.length ?? 0) +
@@ -762,7 +810,19 @@ export function GitlabView() {
           settings.json, aby Twoje własne komentarze nie przywracały ukrytych pozycji.
         </Notice>
       )}
-      {actionError && <Notice tone="error">{actionError}</Notice>}
+      {actionError && (
+        <Notice tone="error">
+          {actionError}
+          {noteNotConfigured && (
+            <>
+              {" "}
+              <Button size="sm" variant="quiet" onClick={() => openAt("issueNotes")}>
+                Otwórz ustawienia notatek
+              </Button>
+            </>
+          )}
+        </Notice>
+      )}
       <TodoPicksNotices todo={todo} />
       {items && state.state !== "notConfigured" && (
         <Lists

@@ -37,6 +37,19 @@ const FIELD_VALUES: FieldValues = {
     "notices.daySummary": form.daySummary,
   }),
   autostart: (form) => ({ "autostart.enabled": form.enabled }),
+  breaks: (form) => ({
+    "breaks.enabled": form.enabled,
+    "breaks.microEveryMinutes": form.microEveryMinutes,
+    "breaks.microSeconds": form.microSeconds,
+    "breaks.longEvery": form.longEvery,
+    "breaks.longMinutes": form.longMinutes,
+    "breaks.postponeMinutes": form.postponeMinutes,
+    "breaks.headsUp": form.headsUp,
+  }),
+  issueNotes: (form) => ({
+    "issueNotes.folder": form.folder,
+    "issueNotes.fileName": form.fileName,
+  }),
 };
 
 export function fieldValues<K extends SectionId>(

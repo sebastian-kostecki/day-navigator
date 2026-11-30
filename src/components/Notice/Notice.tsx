@@ -24,7 +24,7 @@ export type NoticeProps = {
   actionDisabled?: boolean;
   /** Inside a Panel body: keeps the panel's side padding around the banner. */
   inset?: boolean;
-  /** Smaller type and padding: under a form field, in a row, in the header. */
+  /** Smaller type and padding: under a form field, in a row. */
   compact?: boolean;
   /** Defaults to alert for error, status otherwise; null when an outer live region announces it. */
   role?: "alert" | "status" | null;

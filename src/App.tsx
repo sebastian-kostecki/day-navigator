@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { BreakIndicator } from "./breaks/BreakIndicator";
+import { BreakStatusProvider } from "./breaks/BreakStatusProvider";
 import { AppHeader, Button } from "./components";
 import { DaySummaryPanel } from "./day-summary/DaySummaryPanel";
 import { GitlabListViewProvider } from "./gitlab/GitlabListViewProvider";
@@ -69,28 +71,31 @@ function App() {
 
   return (
     <WorkTimerProvider>
-      <AppHeader
-        items={VIEWS.map((v, i) => ({
-          id: v.id,
-          label: v.label,
-          key: String(i + 1),
-          active: view === v.id,
-        }))}
-        onSelect={(id) => setView(id as View)}
-      >
-        <WorkTimerHeader onStopped={() => setSummaryRun((n) => n + 1)} />
-        <Button iconOnly icon="settings" aria-label="Ustawienia" onClick={() => openSettings()} />
-      </AppHeader>
-      {summaryRun > 0 && <DaySummaryPanel key={summaryRun} onClose={() => setSummaryRun(0)} />}
-      <GitlabListViewProvider>
-        {view === "todo" && <TodoView />}
-        {view === "gitlab" && <GitlabView />}
-        {view === "github" && <GithubView />}
-        {view === "tasks" && <OwnTasksView />}
-        {view === "work-time" && <WorkTimeView />}
-        {view === "health" && <HealthPanel />}
-      </GitlabListViewProvider>
-      <SettingsDialog />
+      <BreakStatusProvider>
+        <AppHeader
+          items={VIEWS.map((v, i) => ({
+            id: v.id,
+            label: v.label,
+            key: String(i + 1),
+            active: view === v.id,
+          }))}
+          onSelect={(id) => setView(id as View)}
+        >
+          <WorkTimerHeader onStopped={() => setSummaryRun((n) => n + 1)} />
+          <BreakIndicator />
+          <Button iconOnly icon="settings" aria-label="Ustawienia" onClick={() => openSettings()} />
+        </AppHeader>
+        {summaryRun > 0 && <DaySummaryPanel key={summaryRun} onClose={() => setSummaryRun(0)} />}
+        <GitlabListViewProvider>
+          {view === "todo" && <TodoView />}
+          {view === "gitlab" && <GitlabView />}
+          {view === "github" && <GithubView />}
+          {view === "tasks" && <OwnTasksView />}
+          {view === "work-time" && <WorkTimeView />}
+          {view === "health" && <HealthPanel />}
+        </GitlabListViewProvider>
+        <SettingsDialog />
+      </BreakStatusProvider>
     </WorkTimerProvider>
   );
 }

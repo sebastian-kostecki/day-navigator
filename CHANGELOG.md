@@ -11,6 +11,44 @@ refuses to publish a version without one (`scripts/release-notes.sh`).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+### Added
+
+- Breaks: while the work timer runs on a working day or half day off, a micro
+  break (20 seconds) every 20 minutes and a long break (5 minutes) as every third
+  one. A Windows notice warns 10 seconds ahead, then a small always-on-top
+  window that never takes the keyboard shows the countdown and an idea; you can
+  skip it or postpone it once. Time away from the keyboard counts as a break.
+  Breaks are on by default after this update.
+- Pause the breaks for 30 minutes, 1 hour or 2 hours from the header or the tray
+  menu. Done and skipped breaks go into today's event log, and "Czas pracy" shows
+  today's count.
+- A **Przerwy** section in the settings dialog (the `breaks` block).
+- GitLab issue notes: clicking an issue title in "Praca (GitLab)" or "Do
+  zrobienia" opens its Markdown note in Obsidian. A missing note is created for
+  an issue that is on the lists; an existing file is never changed and no note
+  text is read. The web page is behind a separate icon. A new **Notatki** section
+  sets the folder and the file name pattern (the `issueNotes` block).
+
+### Changed
+
+- The header is one bar that never wraps to a second row, from the minimum window
+  width up. Narrower windows show the inactive tabs as digits, then also drop the
+  `DAY/NAV` mark and the `REC` / `STOP` word.
+- The START/STOP question and the work-time errors open in a bubble under the
+  header instead of widening it. A counter that cannot be read shows "Czas pracy
+  niedostępny" with a retry button.
+- The break indicator in the header is short ("12 min", "do 14:30"); the full
+  sentence shows on hover.
+- The database is upgraded on first start (schema v17). Version 0.12.0 cannot
+  open it afterwards.
+
+### Fixed
+
+- A START/STOP question dropped because the counter changed elsewhere (for
+  example from the tray) no longer comes back later.
+
 ## [0.12.0] - 2026-11-28
 
 ### Added

@@ -25,6 +25,7 @@ export {
 } from "./MultiSelect/MultiSelect";
 export { Notice, type NoticeProps, type NoticeTone } from "./Notice/Notice";
 export { Panel, type PanelProps } from "./Panel/Panel";
+export { Popover, type PopoverProps } from "./Popover/Popover";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented/Segmented";
 export { SourceChip, type SourceChipProps, type SourceKind } from "./SourceChip/SourceChip";
 export { SourceState, type SourceStateProps } from "./SourceState/SourceState";

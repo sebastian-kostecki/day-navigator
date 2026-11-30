@@ -137,6 +137,18 @@ export type HiddenIssueError =
   | { kind: "NotInList" }
   | { kind: "ListUnavailable" };
 
+/** Mirrors `issue_notes::commands::IssueNoteError`; no variant carries a value. */
+export type IssueNoteError =
+  | { kind: "NotConfigured" }
+  | { kind: "InvalidSettings" }
+  | { kind: "FolderMissing" }
+  | { kind: "ListUnavailable" }
+  | { kind: "NotInList" }
+  | { kind: "InvalidName" }
+  | { kind: "AmbiguousNote" }
+  | { kind: "CreateFailed" }
+  | { kind: "OpenFailed" };
+
 /** Mirrors gitlab_view_state::ViewKind. */
 export type KindFilter = "all" | "issue" | "mergeRequest";
 

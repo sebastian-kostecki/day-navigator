@@ -20,6 +20,23 @@
         "theme": "Dark",
         "backgroundColor": "#0f1115",
         "center": true
+      },
+      {
+        "label": "break",
+        "url": "break.html",
+        "title": "Przerwa",
+        "width": 480,
+        "height": 300,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "center": true,
+        "focus": false,
+        "focusable": false,
+        "theme": "Dark",
+        "backgroundColor": "#0f1115"
       }
     ],
     "security": {

@@ -1,30 +1,42 @@
+/* The query container: its width picks the compression step below. */
 .dn-header {
+  container: dn-header / inline-size;
   position: sticky;
   top: 0;
   z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
-  padding: 0 var(--space-5);
-  min-height: var(--size-header);
   border-bottom: 1px solid var(--line);
   background: var(--bg-chrome);
 }
 
-.dn-brand {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  color: var(--accent);
+/* One row at every width: nothing wraps, narrower bars shed text instead. */
+.dn-header-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-5);
+  min-height: var(--size-header);
+}
+
+/* The brand and the slots' own buttons (break indicator, settings) keep their width. */
+.dn-header-bar > button,
+.dn-header-brand {
+  flex: none;
+}
+
+/* Hover for the bar's secondary and quiet buttons, bubbles included; primary
+   keeps its own, disabled ones do not react. */
+.dn-header-bar .dn-btn:hover:not(.dn-btn-primary, :disabled, [aria-disabled="true"]) {
+  border-color: var(--ink-faint);
+  background: var(--surface-active);
+  color: var(--ink-strong);
 }
 
 .dn-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  flex-wrap: nowrap;
   gap: var(--space-hair);
-  flex: 1 1 480px;
 }
 
 .dn-nav-item {
@@ -37,6 +49,7 @@
   background: none;
   font: inherit;
   cursor: pointer;
+  white-space: nowrap;
   color: var(--ink-muted);
 }
 
@@ -47,12 +60,46 @@
 .dn-nav-item.is-active {
   color: var(--ink-strong);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: inset 0 calc(-1 * var(--space-hair)) 0 var(--accent);
 }
 
+/* Type comes from the `kbd` text style. */
 .dn-nav-key {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 400;
   color: var(--ink-faint);
+}
+
+/* Type comes from the `code` text style; the colour is the tab's. */
+.dn-nav-digit {
+  display: none;
+}
+
+/* Compression steps. The thresholds are literals because container-query
+   conditions cannot read custom properties. They are header widths;
+   WorkTimerHeader.css repeats the narrow one. */
+
+/* Middle: tighter gaps, only the active tab keeps its label. */
+@container dn-header (width < 1200px) {
+  .dn-header-bar {
+    gap: var(--space-4);
+  }
+
+  .dn-nav-item:not(.is-active) .dn-nav-key,
+  .dn-nav-item:not(.is-active) .dn-nav-digit + .dn-nav-label {
+    display: none;
+  }
+
+  .dn-nav-item:not(.is-active) .dn-nav-digit {
+    display: inline;
+  }
+}
+
+/* Narrow: no brand, tighter gaps. */
+@container dn-header (width < 900px) {
+  .dn-header-bar {
+    gap: var(--space-3);
+  }
+
+  .dn-header-brand {
+    display: none;
+  }
 }

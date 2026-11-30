@@ -1,19 +1,14 @@
 .dn-timer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2) 14px;
+  gap: var(--space-2) var(--space-3);
   margin-left: auto;
 }
 
 .dn-timer-note {
+  white-space: nowrap;
   color: var(--ink-faint);
-}
-
-/* The error banner (Notice) takes the counter's place at the right of the header. */
-.dn-notice.dn-timer-error {
-  margin-left: auto;
-  max-width: 100%;
 }
 
 /* Type comes from the `clock` text style. */
@@ -21,10 +16,8 @@
   color: var(--ink-strong);
 }
 
+/* Type comes from the `kbd` text style. */
 .dn-rec {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
   white-space: nowrap;
   color: var(--danger);
 }
@@ -33,22 +26,52 @@
   color: var(--ink-faint);
 }
 
-/* "Rozpocząć pracę? [TAK, START] [Anuluj]": replaces the START/STOP button. */
-.dn-timer-confirm {
+/* The header's narrow step (see AppHeader.css): the dot stays, the word is only
+   read by screen readers (the `.dn-sr-only` technique). */
+@container dn-header (width < 900px) {
+  .dn-rec-word {
+    position: absolute;
+    width: var(--space-hair);
+    height: var(--space-hair);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Wraps START/STOP (or the error chip) and the bubbles under it. */
+.dn-timer-anchor {
+  position: relative;
+}
+
+/* A bubble's content: the text, then its buttons. */
+.dn-timer-bubble {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-2);
 }
 
-.dn-timer-confirm-q {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
+.dn-timer-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Type comes from the `code` text style. */
+.dn-timer-ask {
   white-space: nowrap;
   color: var(--ink-strong);
 }
 
-/* The START/STOP failure (Notice) sits beside the button; long text wraps. */
-.dn-timer-action-error {
-  max-width: 360px;
+/* The unavailable counter's chip: the shared quiet Button in danger colours. */
+.dn-btn.dn-timer-fault {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger-soft);
+}
+
+.dn-header-bar .dn-btn.dn-timer-fault:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg-strong);
+  color: var(--danger-ink);
 }

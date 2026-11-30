@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   dismissGitlabChange,
@@ -51,6 +51,8 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
   const [actionError, setActionError] = useState<string | null>(null);
   // True while `actionError` is the "notes not configured" failure of `openNote`.
   const [noteNotConfigured, setNoteNotConfigured] = useState(false);
+  // One note opening at a time: repeated clicks do not start parallel opens.
+  const noteInFlight = useRef(false);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // Bumped by `retry` to re-run the subscribe-and-load effect.
   const [attempt, setAttempt] = useState(0);
@@ -143,6 +145,8 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
 
   /** Opens the issue's note in Obsidian. A failure becomes `actionError`; no busy mark, no refresh. */
   const openNote = useCallback(async (reference: string) => {
+    if (noteInFlight.current) return;
+    noteInFlight.current = true;
     setActionError(null);
     setNoteNotConfigured(false);
     try {
@@ -150,6 +154,8 @@ export function useGitlab({ refreshOnMount = true }: { refreshOnMount?: boolean 
     } catch (e) {
       setActionError(issueNoteErrorMessage(e));
       setNoteNotConfigured(isIssueNoteNotConfigured(e));
+    } finally {
+      noteInFlight.current = false;
     }
   }, []);
 

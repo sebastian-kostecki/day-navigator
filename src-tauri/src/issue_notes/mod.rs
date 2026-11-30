@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 
 use crate::settings::IssueNotesSettings;
 use rules::{
-    NoteFields, StemError, StubFields, file_stem, iid_prefix, matches_iid, obsidian_open_uri, stub,
+    NoteFields, StemError, StubFields, file_stem, finds_by_iid, matches_any_title,
+    obsidian_open_uri, stub,
 };
 
 /// Whether `ensure_note` wrote a new file.
@@ -36,7 +37,7 @@ pub enum EnsureError {
     InvalidName,
     /// No note, and the call may not create one (open-only).
     NoteMissing,
-    /// Two or more notes in the folder match the issue's iid.
+    /// No single note in the folder can be told to be this issue's.
     AmbiguousNote,
     CreateFailed,
 }
@@ -51,13 +52,17 @@ impl From<StemError> for EnsureError {
 ///
 /// 1. The exact `<folder>/<stem>.md` exists: it is the note.
 /// 2. Otherwise, when the pattern starts with `{iid}`, the regular files
-///    directly in the folder are listed by name only: exactly one name that
-///    matches the iid is the note, several are `AmbiguousNote`.
+///    directly in the folder are listed by name only. A candidate matches the
+///    pattern with any title and is not the exact name of one of `others` (the
+///    listed issues of other projects with the same iid). With no `others`, one
+///    candidate is the note and several are `AmbiguousNote`; with `others`, any
+///    candidate is `AmbiguousNote`.
 /// 3. Otherwise a missing note is created with create-new (`AlreadyExists`
 ///    counts as found), unless `stub_fields` is `None`: then `NoteMissing`.
 pub fn ensure_note(
     settings: &IssueNotesSettings,
     fields: NoteFields<'_>,
+    others: &[NoteFields<'_>],
     stub_fields: Option<&StubFields<'_>>,
 ) -> Result<(PathBuf, Created), EnsureError> {
     let folder = settings.folder.as_path();
@@ -69,11 +74,11 @@ pub fn ensure_note(
     if path.is_file() {
         return Ok((path, Created::No));
     }
-    if let Some(sep) = iid_prefix(&settings.file_name) {
-        let mut found = find_by_iid(folder, fields.iid, &sep)?;
+    if finds_by_iid(&settings.file_name) {
+        let mut found = find_by_iid(folder, &settings.file_name, fields, others)?;
         match found.len() {
             0 => {}
-            1 => return Ok((found.remove(0), Created::No)),
+            1 if others.is_empty() => return Ok((found.remove(0), Created::No)),
             _ => return Err(EnsureError::AmbiguousNote),
         }
     }
@@ -98,19 +103,30 @@ pub fn ensure_note(
     }
 }
 
-/// The regular files directly in `folder` whose names match the iid. File names
-/// only: nothing is opened or read.
-fn find_by_iid(folder: &Path, iid: u64, sep: &str) -> Result<Vec<PathBuf>, EnsureError> {
+/// The regular files directly in `folder` whose names match the pattern with
+/// any title, without the exact names of `others`. File names only: nothing is
+/// opened or read.
+fn find_by_iid(
+    folder: &Path,
+    pattern: &str,
+    fields: NoteFields<'_>,
+    others: &[NoteFields<'_>],
+) -> Result<Vec<PathBuf>, EnsureError> {
+    let theirs: Vec<String> = others
+        .iter()
+        .filter_map(|other| file_stem(pattern, *other).ok())
+        .map(|stem| format!("{stem}.md").to_lowercase())
+        .collect();
     let entries = fs::read_dir(folder).map_err(|_| EnsureError::FolderMissing)?;
     let mut found = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|_| EnsureError::FolderMissing)?;
         let is_file = entry.file_type().is_ok_and(|t| t.is_file());
         if is_file
-            && entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| matches_iid(name, iid, sep))
+            && entry.file_name().to_str().is_some_and(|name| {
+                matches_any_title(name, pattern, fields.iid, fields.project)
+                    && !theirs.contains(&name.to_lowercase())
+            })
         {
             found.push(entry.path());
         }
@@ -204,6 +220,7 @@ mod tests {
         let out = ensure_note(
             &settings(&folder, "{iid} {title}"),
             fields(123, "Fix"),
+            &[],
             Some(&stub_fields()),
         );
         assert_eq!(out, Err(EnsureError::FolderMissing));
@@ -211,7 +228,7 @@ mod tests {
         // A file in place of the folder is missing too.
         let file = tmp.path().join("file");
         fs::write(&file, "x").unwrap();
-        let out = ensure_note(&settings(&file, "{iid}"), fields(1, "t"), None);
+        let out = ensure_note(&settings(&file, "{iid}"), fields(1, "t"), &[], None);
         assert_eq!(out, Err(EnsureError::FolderMissing));
     }
 
@@ -224,6 +241,7 @@ mod tests {
         let (path, created) = ensure_note(
             &settings(tmp.path(), "{iid} {title}"),
             fields(123, "Fix login: timeout"),
+            &[],
             Some(&stub_fields()),
         )
         .unwrap();
@@ -242,6 +260,7 @@ mod tests {
         let (path, created) = ensure_note(
             &cfg,
             fields(123, "Fix login: timeout"),
+            &[],
             Some(&stub_fields()),
         )
         .unwrap();
@@ -256,6 +275,7 @@ mod tests {
         let (again, created) = ensure_note(
             &cfg,
             fields(123, "Fix login: timeout"),
+            &[],
             Some(&stub_fields()),
         )
         .unwrap();
@@ -273,6 +293,7 @@ mod tests {
         let (path, created) = ensure_note(
             &settings(tmp.path(), "{iid} {title}"),
             fields(123, "New title"),
+            &[],
             Some(&stub_fields()),
         )
         .unwrap();
@@ -289,6 +310,7 @@ mod tests {
         let out = ensure_note(
             &settings(tmp.path(), "{iid} {title}"),
             fields(123, "Third"),
+            &[],
             Some(&stub_fields()),
         );
         assert_eq!(out, Err(EnsureError::AmbiguousNote));
@@ -303,6 +325,7 @@ mod tests {
         let out = ensure_note(
             &settings(tmp.path(), "{iid} {title}"),
             fields(123, "Fix"),
+            &[],
             None,
         );
         assert_eq!(out, Err(EnsureError::NoteMissing));
@@ -315,6 +338,7 @@ mod tests {
         let out = ensure_note(
             &settings(tmp.path(), "{iid} {title}"),
             fields(123, "Fix"),
+            &[],
             None,
         );
         assert_eq!(out, Err(EnsureError::NoteMissing));
@@ -324,9 +348,109 @@ mod tests {
     #[test]
     fn an_unusable_name_is_reported() {
         let tmp = tempfile::tempdir().unwrap();
-        let out = ensure_note(&settings(tmp.path(), "{title}"), fields(1, "???"), None);
+        let out = ensure_note(
+            &settings(tmp.path(), "{title}"),
+            fields(1, "???"),
+            &[],
+            None,
+        );
         assert_eq!(out, Err(EnsureError::InvalidName));
         assert!(names(tmp.path()).is_empty());
+    }
+
+    fn other<'a>(project: &'a str, title: &'a str) -> NoteFields<'a> {
+        NoteFields {
+            iid: 12,
+            project,
+            title,
+        }
+    }
+
+    #[test]
+    fn another_projects_note_is_not_taken() {
+        for (pattern, theirs, mine) in [
+            ("{iid}-{project}", "12-blog.md", "12-shop.md"),
+            (
+                "{iid} {project} {title}",
+                "12 blog Their title.md",
+                "12 shop Fix.md",
+            ),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            fs::write(tmp.path().join(theirs), "theirs").unwrap();
+            let (path, created) = ensure_note(
+                &settings(tmp.path(), pattern),
+                fields(12, "Fix"),
+                &[],
+                Some(&stub_fields()),
+            )
+            .unwrap();
+            assert_eq!((path, created), (tmp.path().join(mine), Created::Yes));
+            assert_eq!(
+                fs::read_to_string(tmp.path().join(theirs)).unwrap(),
+                "theirs"
+            );
+        }
+    }
+
+    #[test]
+    fn the_exact_note_of_another_issue_with_the_iid_is_skipped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let theirs = tmp.path().join("12 THEIR title.md");
+        fs::write(&theirs, "theirs").unwrap();
+        let (path, created) = ensure_note(
+            &settings(tmp.path(), "{iid} {title}"),
+            fields(12, "Fix"),
+            &[other("blog", "Their title")],
+            Some(&stub_fields()),
+        )
+        .unwrap();
+        assert_eq!(
+            (path, created),
+            (tmp.path().join("12 Fix.md"), Created::Yes)
+        );
+        assert_eq!(fs::read_to_string(&theirs).unwrap(), "theirs");
+    }
+
+    #[test]
+    fn an_unclear_candidate_beside_a_shared_iid_is_ambiguous() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("12 Something else.md"), "x").unwrap();
+        let out = ensure_note(
+            &settings(tmp.path(), "{iid} {title}"),
+            fields(12, "Fix"),
+            &[other("blog", "Their title")],
+            Some(&stub_fields()),
+        );
+        assert_eq!(out, Err(EnsureError::AmbiguousNote));
+        assert_eq!(names(tmp.path()), vec!["12 Something else.md"]);
+    }
+
+    #[test]
+    fn the_exact_name_wins_beside_a_shared_iid() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mine = tmp.path().join("12 Fix.md");
+        fs::write(&mine, "mine").unwrap();
+        fs::write(tmp.path().join("12 Something else.md"), "x").unwrap();
+        let out = ensure_note(
+            &settings(tmp.path(), "{iid} {title}"),
+            fields(12, "Fix"),
+            &[other("blog", "Their title")],
+            None,
+        );
+        assert_eq!(out, Ok((mine, Created::No)));
+    }
+
+    #[test]
+    fn a_long_title_creates_a_note_and_opens_it_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = settings(tmp.path(), "{iid} {title}");
+        let title = "a".repeat(255);
+        let (path, created) =
+            ensure_note(&cfg, fields(12, &title), &[], Some(&stub_fields())).unwrap();
+        assert_eq!(created, Created::Yes);
+        let again = ensure_note(&cfg, fields(12, &title), &[], None);
+        assert_eq!(again, Ok((path, Created::No)));
     }
 
     #[test]

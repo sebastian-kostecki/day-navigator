@@ -359,6 +359,15 @@ None. The block is optional, and older settings files load unchanged.
 - When Obsidian is not installed, Windows may show its own "choose an app" dialog instead of returning an error. Then `OpenFailed` is not shown. This is accepted.
 - A To do entry whose project moved keeps its old reference (`todo/mod.rs:70-71`). With `{project}` in the pattern, its note is looked up under the old project name.
 
+## Addendum: implementation review fixes (2026-11-30)
+
+These replace the Phase 2 and 3 contracts where they differ (`reviews/impl-review.md`, F1–F5).
+
+- Find-by-iid (pattern starting with `{iid}`) matches everything the pattern renders except `{title}`, the only wildcard, case-insensitively. `iid_prefix` and `matches_iid` are now `finds_by_iid` and `matches_any_title`.
+- A note named exactly after another listed project's issue with the same iid is skipped. If such an issue is listed and a candidate still remains, nothing is opened or created (`AmbiguousNote`, "Nie można wskazać jednej notatki dla tego zgłoszenia"). Known limit: an issue that is on no GitLab list cannot be told apart.
+- `file_stem` shortens a long title to fit instead of returning an error.
+- Opening a note has its own in-flight guard in both views, and the To do notice carries the settings button when notes are not configured.
+
 ## References
 
 - Vault boundary: `context/foundation/prd.md:53, 78, 188, 199, 225`, `AGENTS.md:10, 13`, `context/foundation/roadmap.md:213`

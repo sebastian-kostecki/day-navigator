@@ -63,7 +63,7 @@ export function issueNoteErrorMessage(e: unknown): string {
     case "InvalidName":
       return "Wzór nie daje poprawnej nazwy pliku dla tego zgłoszenia";
     case "AmbiguousNote":
-      return "Kilka notatek pasuje do tego zgłoszenia";
+      return "Nie można wskazać jednej notatki dla tego zgłoszenia";
     case "CreateFailed":
       return "Nie udało się utworzyć notatki";
     case "OpenFailed":

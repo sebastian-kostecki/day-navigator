@@ -37,7 +37,7 @@ pub enum IssueNoteError {
     NotInList,
     #[error("the pattern gives no usable file name")]
     InvalidName,
-    #[error("several notes match the issue")]
+    #[error("no single note can be chosen for the issue")]
     AmbiguousNote,
     #[error("the note could not be created")]
     CreateFailed,
@@ -110,13 +110,28 @@ pub(crate) fn open_note(
         labels: item.label_names().collect(),
         milestone: item.milestone.as_deref(),
     });
-    let (path, _created) = ensure_note(&settings, fields, stub.as_ref()).map_err(|e| match e {
-        EnsureError::FolderMissing => IssueNoteError::FolderMissing,
-        EnsureError::InvalidName => IssueNoteError::InvalidName,
-        EnsureError::NoteMissing => unknown_issue(list_known),
-        EnsureError::AmbiguousNote => IssueNoteError::AmbiguousNote,
-        EnsureError::CreateFailed => IssueNoteError::CreateFailed,
-    })?;
+    // Other projects' issues with this iid: their notes must not be taken.
+    let sharing: Vec<(String, GitlabItem)> = gitlab
+        .issues_sharing_iid(reference, iid)
+        .into_iter()
+        .filter_map(|i| parse_issue_reference(&i.reference).map(|(_, project)| (project, i)))
+        .collect();
+    let others: Vec<NoteFields<'_>> = sharing
+        .iter()
+        .map(|(project, other)| NoteFields {
+            iid,
+            project,
+            title: &other.title,
+        })
+        .collect();
+    let (path, _created) =
+        ensure_note(&settings, fields, &others, stub.as_ref()).map_err(|e| match e {
+            EnsureError::FolderMissing => IssueNoteError::FolderMissing,
+            EnsureError::InvalidName => IssueNoteError::InvalidName,
+            EnsureError::NoteMissing => unknown_issue(list_known),
+            EnsureError::AmbiguousNote => IssueNoteError::AmbiguousNote,
+            EnsureError::CreateFailed => IssueNoteError::CreateFailed,
+        })?;
     open_in_obsidian(&path, opener).map_err(|_| IssueNoteError::OpenFailed)
 }
 
@@ -430,6 +445,57 @@ mod tests {
         assert_eq!(out, Err(IssueNoteError::FolderMissing));
         assert!(!folder.exists());
         assert_eq!(opener.count(), 0);
+    }
+
+    #[test]
+    fn another_listed_projects_note_is_never_opened() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Same iid, other projects: one on the open list, one only closed.
+        let blog = item(12, ItemKind::Issue, "acme/blog#12", "Their title");
+        let wiki = item(12, ItemKind::Issue, "acme/wiki#12", "Closed title");
+        let state = GitlabRefreshState::seeded(
+            Some(AssignedItems {
+                issues: vec![issue(12, "Fix"), blog],
+                ..AssignedItems::default()
+            }),
+            Some(ClosedSection {
+                days: 7,
+                items: vec![ClosedItem {
+                    item: wiki,
+                    closed_at: "2026-11-22T10:00:00+01:00".into(),
+                }],
+                filtered_out: 0,
+                error: None,
+            }),
+        );
+        assert_eq!(state.issues_sharing_iid("acme/shop#12", 12).len(), 2);
+        for name in ["12 Their title.md", "12 Closed title.md"] {
+            fs::write(tmp.path().join(name), "theirs").unwrap();
+        }
+        let opener = Fake::new();
+        let open = || {
+            open_note(
+                configured(tmp.path()),
+                "acme/shop#12",
+                &state,
+                || panic!("the list knows the issue"),
+                &opener,
+            )
+        };
+
+        // Their exact notes are skipped: mine is created.
+        assert_eq!(open(), Ok(()));
+        let mine = tmp.path().join("12 Fix.md");
+        assert!(mine.is_file());
+        assert_eq!(opener.count(), 1);
+
+        // A name that is nobody's exact one cannot be told apart.
+        fs::remove_file(&mine).unwrap();
+        fs::write(tmp.path().join("12 Older title.md"), "whose").unwrap();
+        assert_eq!(open(), Err(IssueNoteError::AmbiguousNote));
+        assert!(!mine.exists());
+        assert_eq!(opener.count(), 1);
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 3);
     }
 
     #[test]

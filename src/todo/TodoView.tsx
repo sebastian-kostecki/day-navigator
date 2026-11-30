@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Flag,
@@ -12,7 +12,12 @@ import {
   type SourceKind,
 } from "../components";
 import { ErrorState } from "../components/ErrorState";
-import { issueNoteErrorMessage, openGitlabItem, openIssueNote } from "../gitlab/api";
+import {
+  isIssueNoteNotConfigured,
+  issueNoteErrorMessage,
+  openGitlabItem,
+  openIssueNote,
+} from "../gitlab/api";
 import { openGithubIssue } from "../github/api";
 import type { GithubIssue } from "../github/types";
 import { useGithub } from "../github/useGithub";
@@ -21,6 +26,7 @@ import { useGitlab } from "../gitlab/useGitlab";
 import { useHealth } from "../health/useHealth";
 import { listOwnTasks, ownTaskErrorMessage } from "../own-tasks/api";
 import type { OwnTask, Space } from "../own-tasks/types";
+import { useSettingsDialog } from "../settings/useSettingsDialog";
 import { useMonthReport } from "../worktime/useMonthReport";
 import { useWorkTimer } from "../worktime/useWorkTimer";
 import { todoErrorMessage } from "./api";
@@ -117,6 +123,9 @@ type OwnLoad =
 
 type RowFlag = { text: string; tone: FlagProps["tone"] };
 
+/** The view's one error notice; `fromNote` marks a failed note opening. */
+type ErrorNotice = { text: string; fromNote: boolean; noteNotConfigured: boolean };
+
 export default function TodoView() {
   const {
     load,
@@ -155,8 +164,12 @@ export default function TodoView() {
   const [ownLoadedAt, setOwnLoadedAt] = useState<Date | null>(null);
   // Bumped by the own-task error's retry button.
   const [ownAttempt, setOwnAttempt] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  // Opening a note has its own guard: it never touches `busy`.
+  const noteInFlight = useRef(false);
+  const [openingNote, setOpeningNote] = useState(false);
+  const { openAt } = useSettingsDialog();
 
   // Reload the candidates whenever the list was refreshed, so a task done in
   // "Moje zadania" or a fresh pick never leaves a stale candidate.
@@ -181,17 +194,28 @@ export default function TodoView() {
     setNotice(null);
     setBusy(true);
     const result = await run();
-    if (result !== null) setNotice(result);
+    if (result !== null) setNotice({ text: result, fromNote: false, noteNotConfigured: false });
     setBusy(false);
   }
 
   /** Opens a GitLab issue's note; a failure becomes the view's error notice. */
-  async function openNote(reference: string): Promise<string | null> {
+  async function openNote(reference: string) {
+    if (noteInFlight.current) return;
+    noteInFlight.current = true;
+    setOpeningNote(true);
+    // Only an earlier note error is cleared; another action's notice stays.
+    setNotice((current) => (current?.fromNote ? null : current));
     try {
       await openIssueNote(reference);
-      return null;
     } catch (e) {
-      return issueNoteErrorMessage(e);
+      setNotice({
+        text: issueNoteErrorMessage(e),
+        fromNote: true,
+        noteNotConfigured: isIssueNoteNotConfigured(e),
+      });
+    } finally {
+      noteInFlight.current = false;
+      setOpeningNote(false);
     }
   }
 
@@ -339,7 +363,8 @@ export default function TodoView() {
               type="button"
               className="link-button"
               title={entry.kind === "own" ? undefined : entry.reference}
-              onClick={() => void act(() => openNote(noteRef))}
+              disabled={openingNote}
+              onClick={() => void openNote(noteRef)}
             >
               {title}
             </button>
@@ -401,7 +426,19 @@ export default function TodoView() {
 
       {list.limitError && <Notice tone="error">{todoErrorMessage(list.limitError)}</Notice>}
 
-      {notice && <Notice tone="error">{notice}</Notice>}
+      {notice && (
+        <Notice tone="error">
+          {notice.text}
+          {notice.noteNotConfigured && (
+            <>
+              {" "}
+              <Button size="sm" variant="quiet" onClick={() => openAt("issueNotes")}>
+                Otwórz ustawienia notatek
+              </Button>
+            </>
+          )}
+        </Notice>
+      )}
 
       {reloadError && (
         <ErrorState

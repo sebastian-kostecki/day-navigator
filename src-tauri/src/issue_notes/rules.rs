@@ -56,17 +56,42 @@ fn sanitize_title(title: &str) -> String {
     collapsed.trim_matches([' ', '.']).to_string()
 }
 
+/// The pattern with its placeholders filled in, as is.
+fn render(pattern: &str, iid: u64, project: &str, title: &str) -> String {
+    pattern
+        .replace("{iid}", &iid.to_string())
+        .replace("{project}", project)
+        .replace("{title}", title)
+}
+
+/// Cuts the title so that the rendered pattern fits `STEM_CHARS_MAX`; a
+/// repeated `{title}` splits the room left. Trailing spaces and dots of the cut
+/// are dropped.
+fn shorten_title<'a>(pattern: &str, fields: NoteFields<'_>, title: &'a str) -> &'a str {
+    let uses = pattern.matches("{title}").count();
+    let fixed = render(pattern, fields.iid, fields.project, "")
+        .chars()
+        .count();
+    let Some(room) = STEM_CHARS_MAX.saturating_sub(fixed).checked_div(uses) else {
+        return title;
+    };
+    match title.char_indices().nth(room) {
+        Some((end, _)) => title[..end].trim_end_matches([' ', '.']),
+        None => title,
+    }
+}
+
 /// The file name (without `.md`) the pattern gives for these fields. The title
-/// is sanitised first. The stem is an error when empty, over 200 characters or
-/// a reserved Windows name. Leading and trailing spaces and dots of the whole
-/// stem are dropped (Windows would drop the trailing ones anyway), so
-/// `{iid} {title}` with an empty title gives `<iid>`.
+/// is sanitised first, then shortened when the stem would be over 200
+/// characters. The stem is an error when empty, still over 200 characters (the
+/// other parts alone are too long) or a reserved Windows name. Leading and
+/// trailing spaces and dots of the whole stem are dropped (Windows would drop
+/// the trailing ones anyway), so `{iid} {title}` with an empty title gives
+/// `<iid>`.
 pub fn file_stem(pattern: &str, fields: NoteFields<'_>) -> Result<String, StemError> {
     let title = sanitize_title(fields.title);
-    let rendered = pattern
-        .replace("{iid}", &fields.iid.to_string())
-        .replace("{project}", fields.project)
-        .replace("{title}", &title);
+    let title = shorten_title(pattern, fields, &title);
+    let rendered = render(pattern, fields.iid, fields.project, title);
     let stem = rendered.trim_matches([' ', '.']);
     if stem.is_empty() {
         return Err(StemError::Empty);
@@ -158,28 +183,50 @@ pub fn obsidian_open_uri(abs_path: &Path) -> String {
     uri
 }
 
-/// When the pattern starts with `{iid}`: the literal text between it and the
-/// next placeholder (`{iid} {title}` gives `" "`). Otherwise `None`, and
-/// find-by-iid is off.
-pub fn iid_prefix(pattern: &str) -> Option<String> {
-    let rest = pattern.strip_prefix("{iid}")?;
-    let end = rest.find('{').unwrap_or(rest.len());
-    Some(rest[..end].to_string())
+/// Find-by-iid is on only for a pattern that starts with `{iid}`.
+pub fn finds_by_iid(pattern: &str) -> bool {
+    pattern.starts_with("{iid}")
 }
 
-/// True for a name ending in `.md` (any case) whose stem is exactly `<iid>`, or
-/// starts with `<iid><sep>` when `sep` is not empty.
-pub fn matches_iid(file_name: &str, iid: u64, sep: &str) -> bool {
-    let Some(ext_at) = file_name.len().checked_sub(3) else {
+/// True for a `.md` name that the pattern gives for this iid and project with
+/// any title: `{title}` is the only wildcard, everything else must match, and
+/// case is ignored as Windows does. The name for an empty title counts too
+/// (`{iid} {title}` takes `12.md`). A `{title}` right after `{iid}` is not a
+/// wildcard, so that a longer iid is never taken. Always false when find-by-iid
+/// is off.
+pub fn matches_any_title(file_name: &str, pattern: &str, iid: u64, project: &str) -> bool {
+    if !finds_by_iid(pattern) {
+        return false;
+    }
+    let name = file_name.to_lowercase();
+    let Some(stem) = name.strip_suffix(".md") else {
         return false;
     };
-    match file_name.get(ext_at..) {
-        Some(ext) if ext.eq_ignore_ascii_case(".md") => {}
-        _ => return false,
+    let untitled = render(pattern, iid, project, "").to_lowercase();
+    if stem == untitled.trim_matches([' ', '.']) {
+        return true;
     }
-    let stem = &file_name[..ext_at];
-    let id = iid.to_string();
-    stem == id || (!sep.is_empty() && stem.starts_with(&format!("{id}{sep}")))
+    if pattern.starts_with("{iid}{title}") {
+        return false;
+    }
+    // The text around the titles; without a `{title}` only the name above fits.
+    let parts: Vec<String> = pattern
+        .split("{title}")
+        .map(|part| render(part, iid, project, "").to_lowercase())
+        .collect();
+    let [first, middle @ .., last] = parts.as_slice() else {
+        return false;
+    };
+    let Some(mut rest) = stem.strip_prefix(first.as_str()) else {
+        return false;
+    };
+    for part in middle {
+        let Some(at) = rest.find(part.as_str()) else {
+            return false;
+        };
+        rest = &rest[at + part.len()..];
+    }
+    rest.ends_with(last.trim_end_matches([' ', '.']))
 }
 
 #[cfg(test)]
@@ -223,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn reserved_names_and_long_stems_are_refused() {
+    fn reserved_names_are_refused() {
         assert_eq!(
             file_stem("{title}", fields(1, "p", "con")),
             Err(StemError::Reserved)
@@ -237,13 +284,50 @@ mod tests {
             Err(StemError::Reserved)
         );
         assert!(file_stem("{title}", fields(1, "p", "console")).is_ok());
-        let long = "a".repeat(201);
+    }
+
+    #[test]
+    fn a_long_title_is_shortened_to_fit() {
+        let long = "a".repeat(255);
         assert_eq!(
-            file_stem("{title}", fields(1, "p", &long)),
+            file_stem("{iid} {title}", fields(12, "p", &long)).unwrap(),
+            format!("12 {}", "a".repeat(197))
+        );
+        assert_eq!(
+            file_stem("{title}", fields(12, "p", &long)).unwrap(),
+            "a".repeat(200)
+        );
+        // A repeated title splits the room.
+        assert_eq!(
+            file_stem("{title} {title}", fields(12, "p", &long)).unwrap(),
+            format!("{0} {0}", "a".repeat(99))
+        );
+        // The cut leaves no trailing space or dot.
+        let spaced = format!("{} . {}", "a".repeat(194), "b".repeat(50));
+        assert_eq!(
+            file_stem("{iid} {title}", fields(12, "p", &spaced)).unwrap(),
+            format!("12 {}", "a".repeat(194))
+        );
+        let exact = "a".repeat(200);
+        assert_eq!(file_stem("{title}", fields(1, "p", &exact)).unwrap(), exact);
+    }
+
+    #[test]
+    fn a_long_non_ascii_title_is_cut_between_characters() {
+        let long = "ż".repeat(255);
+        assert_eq!(
+            file_stem("{iid} {title}", fields(12, "p", &long)).unwrap(),
+            format!("12 {}", "ż".repeat(197))
+        );
+    }
+
+    #[test]
+    fn fixed_parts_that_are_too_long_are_refused() {
+        let project = "p".repeat(201);
+        assert_eq!(
+            file_stem("{project} {title}", fields(1, &project, "t")),
             Err(StemError::TooLong)
         );
-        let ok = "a".repeat(200);
-        assert!(file_stem("{title}", fields(1, "p", &ok)).is_ok());
     }
 
     #[test]
@@ -297,25 +381,59 @@ mod tests {
     }
 
     #[test]
-    fn iid_prefix_is_the_literal_after_the_iid() {
-        assert_eq!(iid_prefix("{iid} {title}"), Some(" ".to_string()));
-        assert_eq!(iid_prefix("{iid}"), Some(String::new()));
-        assert_eq!(iid_prefix("{iid}-{title}"), Some("-".to_string()));
-        assert_eq!(iid_prefix("{title} {iid}"), None);
-        assert_eq!(iid_prefix("{project}-{iid}"), None);
+    fn find_by_iid_is_on_for_a_leading_iid_only() {
+        assert!(finds_by_iid("{iid} {title}"));
+        assert!(finds_by_iid("{iid}"));
+        assert!(!finds_by_iid("{title} {iid}"));
+        assert!(!finds_by_iid("{project}-{iid}"));
+        assert!(!matches_any_title(
+            "shop-123.md",
+            "{project}-{iid}",
+            123,
+            "shop"
+        ));
     }
 
     #[test]
-    fn matches_iid_by_stem() {
-        assert!(matches_iid("123 x.md", 123, " "));
-        assert!(matches_iid("123.md", 123, " "));
-        assert!(matches_iid("123.MD", 123, ""));
-        assert!(!matches_iid("1234 x.md", 123, " "));
-        assert!(!matches_iid("123x.md", 123, " "));
-        assert!(!matches_iid("123 x.txt", 123, " "));
-        assert!(!matches_iid("123 x.md", 123, ""));
-        assert!(!matches_iid("md", 123, " "));
-        assert!(!matches_iid("żż.md", 123, " "));
+    fn any_title_matches_after_the_iid() {
+        let m = |name: &str, pattern: &str| matches_any_title(name, pattern, 123, "shop");
+        assert!(m("123 x.md", "{iid} {title}"));
+        assert!(m("123.md", "{iid} {title}"));
+        assert!(m("123.MD", "{iid}"));
+        assert!(!m("1234 x.md", "{iid} {title}"));
+        assert!(!m("123x.md", "{iid} {title}"));
+        assert!(!m("123 x.txt", "{iid} {title}"));
+        assert!(!m("123 x.md", "{iid}"));
+        assert!(!m("md", "{iid} {title}"));
+        assert!(!m("żż.md", "{iid} {title}"));
+        assert!(m("123.md", "{iid}{title}"));
+        assert!(!m("1234.md", "{iid}{title}"));
+    }
+
+    #[test]
+    fn the_project_and_every_literal_must_match() {
+        let m = |name: &str, pattern: &str| matches_any_title(name, pattern, 12, "shop");
+        assert!(m("12-shop.md", "{iid}-{project}"));
+        assert!(m("12-Shop.md", "{iid}-{project}"));
+        assert!(!m("12-blog.md", "{iid}-{project}"));
+        assert!(!m("12-shop old.md", "{iid}-{project}"));
+
+        let three = "{iid} {project} {title}";
+        assert!(m("12 shop Old title.md", three));
+        assert!(m("12 SHOP Old title.md", three));
+        assert!(m("12 shop.md", three));
+        assert!(!m("12 blog Old title.md", three));
+        assert!(!m("12 shopping Old title.md", three));
+        assert!(!m("12.md", three));
+
+        let tail = "{iid} - {title} ({project}).";
+        assert!(m("12 - Old title (shop).md", tail));
+        assert!(!m("12 - Old title (blog).md", tail));
+        assert!(!m("12 Old title (shop).md", tail));
+
+        let twice = "{iid} {title} @ {title}";
+        assert!(m("12 a @ b.md", twice));
+        assert!(!m("12 a b.md", twice));
     }
 
     #[test]

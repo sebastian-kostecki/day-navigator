@@ -89,6 +89,10 @@ pub enum NewEvent {
         source: SourceId,
         label: String,
     },
+    MicroBreakDone,
+    LongBreakDone,
+    MicroBreakSkipped,
+    LongBreakSkipped,
 }
 
 /// One stored event as the UI gets it: `id`, `at` and the event's own fields,
@@ -130,6 +134,10 @@ pub enum EventView {
         source_id: SourceId,
         label: String,
     },
+    MicroBreakDone,
+    LongBreakDone,
+    MicroBreakSkipped,
+    LongBreakSkipped,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -172,6 +180,7 @@ fn source_from_key(key: &str) -> Option<SourceId> {
         SourceId::Github,
         SourceId::Reminders,
         SourceId::Autostart,
+        SourceId::Breaks,
     ]
     .into_iter()
     .find(|s| s.key() == key)
@@ -246,6 +255,18 @@ fn columns_of(event: &NewEvent) -> Columns {
             source_label: Some(label.clone()),
             ..Columns::default()
         },
+        NewEvent::MicroBreakDone => bare_columns("microBreakDone"),
+        NewEvent::LongBreakDone => bare_columns("longBreakDone"),
+        NewEvent::MicroBreakSkipped => bare_columns("microBreakSkipped"),
+        NewEvent::LongBreakSkipped => bare_columns("longBreakSkipped"),
+    }
+}
+
+/// A payload-free event: only its kind.
+fn bare_columns(kind: &'static str) -> Columns {
+    Columns {
+        kind,
+        ..Columns::default()
     }
 }
 
@@ -380,7 +401,38 @@ fn view_of(kind: &str, c: Raw) -> Result<EventView, StoreError> {
             source_id: source_of(&c)?,
             label: c.source_label.ok_or_else(damaged)?,
         },
+        "microBreakDone" => EventView::MicroBreakDone,
+        "longBreakDone" => EventView::LongBreakDone,
+        "microBreakSkipped" => EventView::MicroBreakSkipped,
+        "longBreakSkipped" => EventView::LongBreakSkipped,
         _ => return Err(damaged()),
+    })
+}
+
+/// Today's done and skipped breaks, counted from the event rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct BreakCounts {
+    pub done: u32,
+    pub skipped: u32,
+}
+
+/// Counts today's break events. Only today's rows count, even before the next
+/// write prunes the other days.
+pub fn break_counts(
+    conn: &rusqlite::Connection,
+    today: NaiveDate,
+) -> Result<BreakCounts, StoreError> {
+    let (done, skipped): (i64, i64) = conn.query_row(
+        "SELECT
+           COALESCE(SUM(kind IN ('microBreakDone', 'longBreakDone')), 0),
+           COALESCE(SUM(kind IN ('microBreakSkipped', 'longBreakSkipped')), 0)
+         FROM events WHERE substr(at, 1, 10) = ?1",
+        [day_text(today)],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(BreakCounts {
+        done: u32::try_from(done).unwrap_or(u32::MAX),
+        skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
     })
 }
 

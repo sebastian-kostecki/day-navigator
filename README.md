@@ -81,6 +81,26 @@ the hours you spend on it.
   list.
 - **Keyboard:** keys `1`–`6` switch between the views.
 
+## Przerwy (Breaks)
+
+While the work timer runs on a working day (or half day off), the app sets a rhythm of breaks,
+closer to Stretchly than to pomodoro:
+
+- a short micro break (20 seconds) every 20 minutes and a long break (5 minutes) as every third
+  break; all of it is set in the **Przerwy** section of the settings dialog (the `breaks` block);
+- 10 seconds before a break a Windows notification warns you, then a small always-on-top window
+  shows the countdown and an idea for the break. It never takes the keyboard, so typing in
+  another app carries on. At zero it chimes and closes; "Pomiń" skips the break (closing the
+  window counts as a skip too), "Odłóż" postpones it once;
+- time away from the keyboard counts as a natural break: 2 minutes of idle restarts the
+  countdown, and as long as a long break resets the whole cycle. Nothing is logged for it;
+- the header shows the next break ("Przerwa za 12 min"); click it to pause the breaks for 30
+  minutes, 1 hour or 2 hours, or to resume. The same pause is in the tray menu under "Przerwy"
+  and does not need the window. A pause lasts until its time, or until you quit the app;
+- done and skipped breaks go into today's event log, and **Czas pracy** shows today's count.
+
+The pomodoro focus block, the distraction blocker and "plan the day" are not built.
+
 ## Privacy and safety
 
 - **No passwords, tokens or keys.** The app stores none of them. It reaches GitLab and GitHub
@@ -170,6 +190,7 @@ The gear button in the header opens the **Ustawienia** dialog. The "Ustawienia" 
 | `autostart`     | `enabled`: `true` starts the app with Windows into the tray, window hidden; off by default. A save in the dialog applies at once (release builds); after a hand edit, restart the app. |
 | `reminders`     | `longRunningHours` 1–24 and `notRunningAfter` `"HH:MM"`; `false` turns a reminder off.             |
 | `workTime`      | `holidays`: `"pl"` (default) counts Polish public holidays out of the norm; `false` turns the calendar off. `dailyNormHours`: the daily norm as a number of hours, 1–10 in whole minutes (for example `7.5`; missing or `null` = 8). One value, no history: changing it recalculates every month, closed ones included. |
+| `breaks`        | The break rhythm, all optional (absent = defaults, breaks on): `enabled`, `microEveryMinutes` 1–120 (20), `microSeconds` 10–300 (20), `longEvery` 2–10 (3), `longMinutes` 1–30 (5), `postponeMinutes` 1–30 (5), `headsUp` (the toast 10 s before). An invalid block turns breaks off and shows "Przerwy" in **Źródła**. |
 | `notices`       | Windows notices, each `true` by default: `newAssignments` (new GitLab assignments and review requests), `sourceProblems` (GitLab or GitHub failing and coming back), `daySummary` (the day summary after a tray STOP). |
 
 An invalid block is reported in the **Źródła** view and does not affect the other blocks. An invalid `notices` block is instead shown in the **Ustawienia** dialog, and all notices stay on. Another exception is `workTime`: an invalid block is reported in the **Czas pracy** view (month report, days table and week summary) and in the dashboard's month tiles, not in **Źródła**; START/STOP keeps working. With an invalid `dailyNormHours` the report error names it, the dashboard tiles show "raport niedostępny", and the status, entries and reminders fall back to 8 hours.

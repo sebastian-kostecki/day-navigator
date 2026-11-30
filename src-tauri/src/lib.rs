@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod backups_folder;
+pub mod breaks;
 pub mod cli;
 pub mod day_summary;
 pub mod events;
@@ -148,6 +149,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_denylist(&[breaks::engine::BREAK_WINDOW])
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
@@ -178,6 +180,7 @@ pub fn run() {
             autostart::startup::start(app.handle(), settings_path.clone());
             runtime::start(app.handle(), settings_path.clone(), wake_rx);
             work_reminders::start(app.handle(), settings_path.clone());
+            breaks::start(app.handle(), settings_path.clone());
             // After `runtime::start`: the refresh threads wake `HealthState`.
             gitlab_refresh::start(app.handle(), settings_path.clone(), gitlab_rx);
             github_refresh::start(app.handle(), settings_path, github_rx);
@@ -189,6 +192,22 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == breaks::engine::BREAK_WINDOW
+            {
+                // The window is non-focusable (`WS_EX_NOACTIVATE`), so Alt+F4 reaches it
+                // only after the user clicked it. This keeps a close from destroying
+                // the window and counts it as "Pomiń". Dispatch off the main thread.
+                api.prevent_close();
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Some(engine) = app.try_state::<breaks::engine::BreakEngine>() {
+                        engine.dispatch(&app, breaks::Input::Skip, breaks::engine::now_ms());
+                        engine.wake();
+                    }
+                });
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
             {
@@ -248,7 +267,12 @@ pub fn run() {
             work_time::commands::work_week_report,
             work_time::commands::work_month_report_text,
             work_time::commands::set_day_off,
-            work_reminders::reminder_settings
+            work_reminders::reminder_settings,
+            breaks::commands::break_status,
+            breaks::commands::postpone_break,
+            breaks::commands::skip_break,
+            breaks::commands::pause_breaks,
+            breaks::commands::resume_breaks
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

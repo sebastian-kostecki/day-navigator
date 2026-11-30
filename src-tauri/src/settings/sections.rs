@@ -1,4 +1,4 @@
-//! The seven sections of the settings dialog: which blocks each one owns, what
+//! The eight sections of the settings dialog: which blocks each one owns, what
 //! its form holds, how a form is read from the file and how it becomes blocks
 //! again. Every block is checked by the validator its loader uses.
 //!
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::autostart::validate_autostart;
+use super::breaks::{BreakSettings, validate_breaks};
 use super::document::fingerprint;
 use super::work_time::validate_work_time;
 use super::{
@@ -108,6 +109,18 @@ pub struct AutostartForm {
     pub enabled: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreaksForm {
+    pub enabled: bool,
+    pub micro_every_minutes: String,
+    pub micro_seconds: String,
+    pub long_every: String,
+    pub long_minutes: String,
+    pub postpone_minutes: String,
+    pub heads_up: bool,
+}
+
 /// One section to save, with its form.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "section", content = "form", rename_all = "camelCase")]
@@ -119,6 +132,7 @@ pub enum SectionInput {
     Reminders(RemindersForm),
     Notices(NoticesForm),
     Autostart(AutostartForm),
+    Breaks(BreaksForm),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,6 +156,7 @@ pub struct SectionViews {
     pub reminders: SectionView<RemindersForm>,
     pub notices: SectionView<NoticesForm>,
     pub autostart: SectionView<AutostartForm>,
+    pub breaks: SectionView<BreaksForm>,
 }
 
 /// Collects the invalid blocks and fingerprints while one section is read.
@@ -196,6 +211,7 @@ impl SectionViews {
             reminders: read_reminders(root),
             notices: read_notices(root),
             autostart: read_autostart(root),
+            breaks: read_breaks(root),
         }
     }
 }
@@ -319,6 +335,20 @@ fn read_autostart(root: &Map<String, Value>) -> SectionView<AutostartForm> {
     })
 }
 
+fn read_breaks(root: &Map<String, Value>) -> SectionView<BreaksForm> {
+    let mut reader = Reader::new(root);
+    let settings: BreakSettings = reader.block("breaks", validate_breaks).unwrap_or_default();
+    reader.finish(BreaksForm {
+        enabled: settings.enabled,
+        micro_every_minutes: settings.micro_every_minutes.to_string(),
+        micro_seconds: settings.micro_seconds.to_string(),
+        long_every: settings.long_every.to_string(),
+        long_minutes: settings.long_minutes.to_string(),
+        postpone_minutes: settings.postpone_minutes.to_string(),
+        heads_up: settings.heads_up,
+    })
+}
+
 /// Runs the validator of the block `key`, keeping only its errors.
 pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError>> {
     match key {
@@ -331,6 +361,7 @@ pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError
         "reminders" => validate_reminders(block).map(drop),
         "notices" => validate_notices(block).map(drop),
         "autostart" => validate_autostart(block).map(drop),
+        "breaks" => validate_breaks(block).map(drop),
         _ => Ok(()),
     }
 }
@@ -392,6 +423,7 @@ impl SectionInput {
             SectionInput::Reminders(_) => "reminders",
             SectionInput::Notices(_) => "notices",
             SectionInput::Autostart(_) => "autostart",
+            SectionInput::Breaks(_) => "breaks",
         }
     }
 
@@ -405,6 +437,7 @@ impl SectionInput {
             SectionInput::Reminders(_) => &["reminders"],
             SectionInput::Notices(_) => &["notices"],
             SectionInput::Autostart(_) => &["autostart"],
+            SectionInput::Breaks(_) => &["breaks"],
         }
     }
 
@@ -498,6 +531,29 @@ impl SectionInput {
             SectionInput::Autostart(form) => {
                 let autostart = object([("enabled", Some(Value::Bool(form.enabled)))]);
                 vec![("autostart", autostart)]
+            }
+            SectionInput::Breaks(form) => {
+                // `true` is the default for both switches, so only `false` is
+                // written; an empty number is the default and leaves its key out.
+                let off = |on: bool| (!on).then_some(Value::Bool(false));
+                let mut num =
+                    |input: &str, key: &str| number(input, &format!("breaks.{key}"), errors);
+                let breaks = object([
+                    ("enabled", off(form.enabled)),
+                    (
+                        "microEveryMinutes",
+                        num(&form.micro_every_minutes, "microEveryMinutes"),
+                    ),
+                    ("microSeconds", num(&form.micro_seconds, "microSeconds")),
+                    ("longEvery", num(&form.long_every, "longEvery")),
+                    ("longMinutes", num(&form.long_minutes, "longMinutes")),
+                    (
+                        "postponeMinutes",
+                        num(&form.postpone_minutes, "postponeMinutes"),
+                    ),
+                    ("headsUp", off(form.heads_up)),
+                ]);
+                vec![("breaks", breaks)]
             }
         }
     }

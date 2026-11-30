@@ -224,6 +224,120 @@ fn a_v11_database_upgrades_through_the_day_off_kind_then_the_events_rebuild() {
     assert_eq!(count(&store), 2);
 }
 
+/// Change `focus-bloker`: v17 rebuilds `events` for the four break kinds and the
+/// `breaks` source. A v16 database keeps its rows and accepts both.
+#[test]
+fn upgrade_to_the_break_events_keeps_rows_and_accepts_the_new_values() {
+    let (_tmp, dir) = test_store_dir();
+    let pos = schema::MIGRATIONS
+        .iter()
+        .position(|m| m.sql.contains("CREATE TABLE events_v17"))
+        .expect("the break events migration");
+    assert_eq!(schema::MIGRATIONS[pos].version, 17);
+    let breaks_error = || NewEvent::SourceError {
+        source: SourceId::Breaks,
+        label: "Wymyślone przerwy".to_string(),
+        error_kind: "SettingsInvalid".to_string(),
+    };
+    let rows_before = {
+        let mut old = Store::open(&dir, &schema::MIGRATIONS[..pos], day(23)).unwrap();
+        assert_eq!(scalar(&old, "PRAGMA user_version"), 16);
+        record(
+            &mut old,
+            day(23),
+            at(23, 8, 0),
+            &[ticked(), NewEvent::WorkStarted],
+        )
+        .unwrap();
+        // The old CHECKs refuse both new values.
+        assert!(record(&mut old, day(23), at(23, 8, 1), &[breaks_error()]).is_err());
+        assert!(record(&mut old, day(23), at(23, 8, 1), &[NewEvent::MicroBreakDone]).is_err());
+        assert_eq!(count(&old), 2);
+        list_today(&old, day(23)).unwrap()
+    };
+
+    let mut store = open(&dir);
+    assert_eq!(
+        scalar(&store, "PRAGMA user_version"),
+        schema::MIGRATIONS.len() as i64
+    );
+    let rows_after = list_today(&store, day(23)).unwrap();
+    assert_eq!(rows_after.events, rows_before.events);
+
+    let breaks = [
+        NewEvent::MicroBreakDone,
+        NewEvent::LongBreakDone,
+        NewEvent::MicroBreakSkipped,
+        NewEvent::LongBreakSkipped,
+        breaks_error(),
+    ];
+    record(&mut store, day(23), at(23, 9, 0), &breaks).unwrap();
+    assert_eq!(count(&store), 7);
+    let log = list_today(&store, day(23)).unwrap();
+    let views: Vec<&EventView> = log.events.iter().take(5).map(|e| &e.event).collect();
+    assert_eq!(
+        views,
+        [
+            &EventView::SourceError {
+                source_id: SourceId::Breaks,
+                label: "Wymyślone przerwy".to_string(),
+                reason: "nieprawidłowe ustawienia".to_string(),
+            },
+            &EventView::LongBreakSkipped,
+            &EventView::MicroBreakSkipped,
+            &EventView::LongBreakDone,
+            &EventView::MicroBreakDone,
+        ]
+    );
+
+    // The other CHECKs still hold.
+    let bad_kind = store.write::<_, StoreError>(|tx| {
+        tx.execute(
+            "INSERT INTO events (at, kind) VALUES ('2026-11-23T08:03:00', 'bogus')",
+            [],
+        )?;
+        Ok(())
+    });
+    assert!(bad_kind.is_err());
+    assert_eq!(count(&store), 7);
+}
+
+#[test]
+fn break_counts_cover_only_todays_break_events() {
+    use day_navigator_lib::events::{BreakCounts, break_counts};
+    let (_tmp, dir) = test_store_dir();
+    let mut store = open(&dir);
+    let counts = |store: &Store, d: u32| {
+        store
+            .read::<_, StoreError>(|c| break_counts(c, day(d)))
+            .unwrap()
+    };
+    assert_eq!(counts(&store, 23), BreakCounts::default());
+    record(
+        &mut store,
+        day(23),
+        at(23, 8, 0),
+        &[
+            NewEvent::MicroBreakDone,
+            NewEvent::MicroBreakDone,
+            NewEvent::LongBreakDone,
+            NewEvent::MicroBreakSkipped,
+            NewEvent::WorkStarted,
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        counts(&store, 23),
+        BreakCounts {
+            done: 3,
+            skipped: 1
+        }
+    );
+    // Other days are not counted, even before a write prunes them.
+    assert_eq!(counts(&store, 24), BreakCounts::default());
+    assert_eq!(counts(&store, 22), BreakCounts::default());
+}
+
 #[test]
 fn record_then_list_returns_newest_first_with_fields() {
     let (_tmp, dir) = test_store_dir();
@@ -317,6 +431,7 @@ fn every_source_id_round_trips() {
             SourceId::Github => "github",
             SourceId::Reminders => "reminders",
             SourceId::Autostart => "autostart",
+            SourceId::Breaks => "breaks",
         }
     }
     let sources = [
@@ -326,6 +441,7 @@ fn every_source_id_round_trips() {
         SourceId::Github,
         SourceId::Reminders,
         SourceId::Autostart,
+        SourceId::Breaks,
     ];
     let (_tmp, dir) = test_store_dir();
     let mut store = open(&dir);

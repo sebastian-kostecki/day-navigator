@@ -55,6 +55,7 @@ fn all_validators(block: &Value) -> Vec<(&'static str, Result<(), Vec<FieldError
         ("workTime", validate_work_time(block).map(drop)),
         ("autostart", validate_autostart(block).map(drop)),
         ("notices", validate_notices(block).map(drop)),
+        ("breaks", validate_breaks(block).map(drop)),
     ]
 }
 
@@ -209,6 +210,19 @@ fn autostart_reports_enabled() {
     assert_eq!(
         places(validate_autostart(&json!({"enabled": MARKER}))),
         [at("autostart.enabled")]
+    );
+}
+
+#[test]
+fn breaks_report_every_bad_field() {
+    let block = json!({"microEveryMinutes": MARKER, "longEvery": 1, "headsUp": MARKER});
+    assert_eq!(
+        places(validate_breaks(&block)),
+        [
+            at("breaks.headsUp"),
+            at("breaks.longEvery"),
+            at("breaks.microEveryMinutes")
+        ]
     );
 }
 

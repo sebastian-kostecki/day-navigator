@@ -410,13 +410,13 @@ None. The block is optional, and older settings files load unchanged.
 
 #### Automated
 
-- [x] 3.1 npm lint, format:check and build pass
-- [x] 3.2 cargo test still passes
+- [x] 3.1 npm lint, format:check and build pass — 65968da
+- [x] 3.2 cargo test still passes — 65968da
 
 #### Manual
 
-- [x] 3.3 GitLab view: title opens or creates the note (closed section too), external button opens the web page, MRs unchanged
-- [x] 3.4 To do: GitLab issue entry opens the note, entry off the list opens only an existing note
-- [x] 3.5 Not configured and missing folder show their messages and create nothing
-- [x] 3.6 App log carries no title, path or vault name
-- [x] 3.7 Built app shows no CSP violation
+- [x] 3.3 GitLab view: title opens or creates the note (closed section too), external button opens the web page, MRs unchanged — 65968da
+- [x] 3.4 To do: GitLab issue entry opens the note, entry off the list opens only an existing note — 65968da
+- [x] 3.5 Not configured and missing folder show their messages and create nothing — 65968da
+- [x] 3.6 App log carries no title, path or vault name — 65968da
+- [x] 3.7 Built app shows no CSP violation — 65968da

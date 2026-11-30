@@ -1,7 +1,7 @@
 ---
 change_id: issue-notes
 title: Link GitLab issues to local Markdown notes, opened in Obsidian
-status: implementing
+status: implemented
 created: 2026-11-30
 updated: 2026-11-30
 archived_at: null

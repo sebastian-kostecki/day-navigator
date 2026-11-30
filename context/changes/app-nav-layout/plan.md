@@ -424,9 +424,9 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Automated
 
-- [x] 5.1 `npm run lint`, `npm run format:check` and `npm run build` pass
-- [x] 5.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
-- [x] 5.3 `AGENTS.md` has no "fixed header" and names `kitchen-header.html`
+- [x] 5.1 `npm run lint`, `npm run format:check` and `npm run build` pass — 048ebc9
+- [x] 5.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/` — 048ebc9
+- [x] 5.3 `AGENTS.md` has no "fixed header" and names `kitchen-header.html` — 048ebc9
 
 #### Manual
 

@@ -54,7 +54,10 @@ the hours you spend on it.
     list and returns;
   - Windows notifications for new assignments and new review requests, whatever the filter says;
   - the type choice (issues, merge requests or both) and the "Pokaż ukryte" state, remembered
-    between runs (the filter values are not stored).
+    between runs (the filter values are not stored);
+  - issue notes: with a notes folder set, the title of an issue (here and in "To do") opens its
+    Markdown note in [Obsidian](https://obsidian.md/), creating the note if it is missing; the
+    icon next to it opens GitLab.
 - **GitHub:** open issues assigned to you in the repositories you list, with their labels,
   refreshed at their own interval. Includes a NEW flag for issues that appeared since your last
   visit (GitHub gives no Windows notifications), and hiding an issue until it changes: it comes
@@ -80,6 +83,8 @@ the hours you spend on it.
   in the tray icon, plus today's event log. A failed source shows an error, never an empty
   list.
 - **Keyboard:** keys `1`–`6` switch between the views.
+- **Header:** one bar at every window width; a narrower window shows the inactive tabs as
+  digits.
 
 ## Przerwy (Breaks)
 
@@ -94,8 +99,8 @@ closer to Stretchly than to pomodoro:
   window counts as a skip too), "Odłóż" postpones it once;
 - time away from the keyboard counts as a natural break: 2 minutes of idle restarts the
   countdown, and as long as a long break resets the whole cycle. Nothing is logged for it;
-- the header shows the next break ("Przerwa za 12 min"); click it to pause the breaks for 30
-  minutes, 1 hour or 2 hours, or to resume. The same pause is in the tray menu under "Przerwy"
+- the header shows the time to the next break ("12 min", with the full sentence on hover);
+  click it to pause the breaks for 30 minutes, 1 hour or 2 hours, or to resume. The same pause is in the tray menu under "Przerwy"
   and does not need the window. A pause lasts until its time, or until you quit the app;
 - done and skipped breaks go into today's event log, and **Czas pracy** shows today's count.
 
@@ -108,6 +113,9 @@ The pomodoro focus block, the distraction blocker and "plan the day" are not bui
   [`gh`](https://cli.github.com/) command-line tools you are already logged in to.
 - **Read-only.** The app runs those tools with fixed, read-only commands. It never creates,
   edits, closes, comments on or assigns anything.
+- **Notes.** The app never reads note text and never changes an existing file in your vault. In
+  the configured notes folder only, it checks whether an issue note exists (for a pattern that
+  starts with `{iid}`, by the file names in that folder) and creates a missing one.
 - **Local data.** Your data stays on your machine. Settings are in the app config folder.
   Your own tasks, the "To do" list and work time are kept in a local SQLite database in the
   app data folder, with a daily backup (7 kept). It also holds what hiding and the NEW flags
@@ -191,6 +199,7 @@ The gear button in the header opens the **Ustawienia** dialog. The "Ustawienia" 
 | `reminders`     | `longRunningHours` 1–24 and `notRunningAfter` `"HH:MM"`; `false` turns a reminder off.             |
 | `workTime`      | `holidays`: `"pl"` (default) counts Polish public holidays out of the norm; `false` turns the calendar off. `dailyNormHours`: the daily norm as a number of hours, 1–10 in whole minutes (for example `7.5`; missing or `null` = 8). One value, no history: changing it recalculates every month, closed ones included. |
 | `breaks`        | The break rhythm, all optional (absent = defaults, breaks on): `enabled`, `microEveryMinutes` 1–120 (20), `microSeconds` 10–300 (20), `longEvery` 2–10 (3), `longMinutes` 1–30 (5), `postponeMinutes` 1–30 (5), `headsUp` (the toast 10 s before). An invalid block turns breaks off and shows "Przerwy" in **Źródła**. |
+| `issueNotes`    | GitLab issue notes: `folder` (an existing folder, never created by the app) and `fileName`, a pattern with `{iid}`, `{project}`, `{title}` that needs `{iid}` or `{title}`; `.md` is added. Absent = not configured. |
 | `notices`       | Windows notices, each `true` by default: `newAssignments` (new GitLab assignments and review requests), `sourceProblems` (GitLab or GitHub failing and coming back), `daySummary` (the day summary after a tray STOP). |
 
 An invalid block is reported in the **Źródła** view and does not affect the other blocks. An invalid `notices` block is instead shown in the **Ustawienia** dialog, and all notices stay on. Another exception is `workTime`: an invalid block is reported in the **Czas pracy** view (month report, days table and week summary) and in the dashboard's month tiles, not in **Źródła**; START/STOP keeps working. With an invalid `dailyNormHours` the report error names it, the dashboard tiles show "raport niedostępny", and the status, entries and reminders fall back to 8 hours.

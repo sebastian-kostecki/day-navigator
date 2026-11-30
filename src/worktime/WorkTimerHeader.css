@@ -1,12 +1,13 @@
 .dn-timer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin-left: auto;
 }
 
 .dn-timer-note {
+  white-space: nowrap;
   color: var(--ink-faint);
 }
 
@@ -31,6 +32,19 @@
   color: var(--ink-faint);
 }
 
+/* The header's narrow step (see AppHeader.css): the dot stays, the word is only
+   read by screen readers (the `.dn-sr-only` technique). */
+@container dn-header (width < 900px) {
+  .dn-rec-word {
+    position: absolute;
+    width: var(--space-hair);
+    height: var(--space-hair);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* "Rozpocząć pracę? [TAK, START] [Anuluj]": replaces the START/STOP button. */
 .dn-timer-confirm {
   display: flex;
@@ -46,5 +60,5 @@
 
 /* The START/STOP failure (Notice) sits beside the button; long text wraps. */
 .dn-timer-action-error {
-  max-width: 360px;
+  max-width: calc(var(--space-10) * 9);
 }

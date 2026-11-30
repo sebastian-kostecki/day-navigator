@@ -381,10 +381,10 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Automated
 
-- [x] 2.1 `npm run lint`, `npm run format:check` and `npm run build` pass
-- [x] 2.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
-- [x] 2.3 No colour literals in header files
-- [x] 2.4 No `font-size` literal left in `AppHeader.css` and `WorkTimerHeader.css`
+- [x] 2.1 `npm run lint`, `npm run format:check` and `npm run build` pass — 6209362
+- [x] 2.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/` — 6209362
+- [x] 2.3 No colour literals in header files — 6209362
+- [x] 2.4 No `font-size` literal left in `AppHeader.css` and `WorkTimerHeader.css` — 6209362
 
 #### Manual
 
@@ -394,10 +394,10 @@ None (no data). The baseline harness `measure/header-widths.html` stays in the c
 
 #### Automated
 
-- [ ] 3.1 `npm run lint`, `npm run format:check` and `npm run build` pass
-- [ ] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
-- [ ] 3.3 `BreakIndicator.css` removed and not imported
-- [ ] 3.4 Header px scan lists only `1px` borders and container thresholds
+- [x] 3.1 `npm run lint`, `npm run format:check` and `npm run build` pass
+- [x] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass in `src-tauri/`
+- [x] 3.3 `BreakIndicator.css` removed and not imported
+- [x] 3.4 Header px scan lists only `1px` borders and container thresholds
 
 #### Manual
 

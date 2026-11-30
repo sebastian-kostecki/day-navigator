@@ -76,7 +76,8 @@ export function WorkTimerHeader({ onStopped }: { onStopped?: () => void }) {
   return (
     <div className="dn-timer">
       <span className={running ? "dn-rec kbd" : "dn-rec kbd is-stopped"}>
-        <span aria-hidden="true">{running ? "●" : "○"}</span> {running ? "REC" : "STOP"}
+        <span aria-hidden="true">{running ? "●" : "○"}</span>{" "}
+        <span className="dn-rec-word">{running ? "REC" : "STOP"}</span>
       </span>
       <span className="clock dn-clock">
         <span className="dn-sr-only">Dziś: </span>

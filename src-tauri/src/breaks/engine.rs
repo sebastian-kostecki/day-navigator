@@ -34,6 +34,9 @@ use crate::work_time::WorkTimeError;
 use crate::work_time::commands::{Policy, work_time_settings};
 use crate::work_time::reminders::reminder_facts;
 
+/// Label of the static, hidden break window (declared in `tauri.conf.json`).
+pub const BREAK_WINDOW: &str = "break";
+
 /// Emitted (no payload) when the visible break state changed.
 pub const CHANGED_EVENT: &str = "breaks-changed";
 
@@ -198,8 +201,18 @@ pub fn record_break(
     events::record(store, now.date(), now, &[event_of(record)])
 }
 
-/// The real effects. The window effects are stubs until the break window
-/// exists; they only log at debug level.
+fn break_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let window = app.get_webview_window(BREAK_WINDOW);
+    if window.is_none() && !WARNED.swap(true, Ordering::Relaxed) {
+        log::warn!("breaks: the break window is missing");
+    }
+    window
+}
+
+/// The real effects. The break window is only shown and hidden here; it is
+/// never focused, so typing carries on in the app underneath.
 struct AppSink<'a> {
     app: &'a AppHandle,
 }
@@ -215,11 +228,28 @@ impl EffectSink for AppSink<'_> {
     }
 
     fn show_break(&self) {
-        log::info!("breaks: a break is due (window not built yet)");
+        let Some(window) = break_window(self.app) else {
+            return;
+        };
+        // Never `set_focus`: the break must not steal the keyboard.
+        for (what, result) in [
+            ("center", window.center()),
+            ("show", window.show()),
+            ("always on top", window.set_always_on_top(true)),
+        ] {
+            if let Err(e) = result {
+                log::warn!("breaks: break window {what} failed: {e}");
+            }
+        }
     }
 
     fn hide_break(&self) {
-        log::info!("breaks: break window closes (window not built yet)");
+        let Some(window) = break_window(self.app) else {
+            return;
+        };
+        if let Err(e) = window.hide() {
+            log::warn!("breaks: break window hide failed: {e}");
+        }
     }
 
     fn chime(&self) {

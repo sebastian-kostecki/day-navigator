@@ -149,6 +149,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_denylist(&[breaks::engine::BREAK_WINDOW])
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
@@ -191,6 +192,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == breaks::engine::BREAK_WINDOW
+            {
+                // Alt+F4 on the break counts as "Pomiń". Dispatch off the main thread.
+                api.prevent_close();
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Some(engine) = app.try_state::<breaks::engine::BreakEngine>() {
+                        engine.dispatch(&app, breaks::Input::Skip, breaks::engine::now_ms());
+                        engine.wake();
+                    }
+                });
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
             {

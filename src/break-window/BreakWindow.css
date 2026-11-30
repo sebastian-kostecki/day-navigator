@@ -1,0 +1,56 @@
+/* Layout of the break window: fills the undecorated window, centered content. */
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+.dn-break {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  text-align: center;
+  user-select: none;
+}
+
+.dn-break-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.dn-break-clock {
+  font-family: var(--font-mono);
+  font-size: 56px;
+  line-height: 1.1;
+  font-weight: 500;
+  color: var(--ink-strong);
+}
+
+.dn-break-idea {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-muted);
+}
+
+.dn-break-note {
+  margin: 0;
+  color: var(--danger-ink);
+}
+
+.dn-break-actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}

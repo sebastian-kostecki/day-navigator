@@ -524,33 +524,33 @@ Migration v17 rebuilds `events` (today's rows only, by the pruning rule) with wi
 
 #### Automated
 
-- [x] 2.1 Migration test: v17 applies on a v16 database with existing events kept, and the four new kinds and source `breaks` insert and read back
-- [x] 2.2 Engine test with a fake idle source: a tick past due yields `ShowBreak` and a skip writes `microBreakSkipped` to today's events
-- [x] 2.3 `every_source_id_round_trips` passes with `Breaks`
-- [x] 2.4 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
+- [x] 2.1 Migration test: v17 applies on a v16 database with existing events kept, and the four new kinds and source `breaks` insert and read back — e1977f0
+- [x] 2.2 Engine test with a fake idle source: a tick past due yields `ShowBreak` and a skip writes `microBreakSkipped` to today's events — e1977f0
+- [x] 2.3 `every_source_id_round_trips` passes with `Breaks` — e1977f0
+- [x] 2.4 Full checks pass: fmt, clippy, cargo test, lint, format:check, build — e1977f0
 
 #### Manual
 
-- [x] 2.5 With `microEveryMinutes: 1` and the timer running on a workday, the debug log shows the heads-up after ~50 s and a break due at ~1 min
-- [x] 2.6 A broken `breaks` block shows a red "Przerwy" in "Źródła" with the fixed message, and no break or toast fires
+- [x] 2.5 With `microEveryMinutes: 1` and the timer running on a workday, the debug log shows the heads-up after ~50 s and a break due at ~1 min — e1977f0
+- [x] 2.6 A broken `breaks` block shows a red "Przerwy" in "Źródła" with the fixed message, and no break or toast fires — e1977f0
 
 ### Phase 3: Break window
 
 #### Automated
 
-- [ ] 3.1 Effect-order test passes: `cargo test breaks`
-- [ ] 3.2 Full checks pass, and `npm run build` emits `dist/break.html`
+- [x] 3.1 Effect-order test passes: `cargo test breaks`
+- [x] 3.2 Full checks pass, and `npm run build` emits `dist/break.html`
 
 #### Manual
 
-- [ ] 3.3 Heads-up toast, then the break window on top of an editor, centered, with countdown and idea; typing continues into the editor and the mouse presses the buttons
-- [ ] 3.4 At zero a chime sounds, the window disappears, and the event log shows "Mikroprzerwa"
-- [ ] 3.5 "Pomiń" and Alt+F4 each close the window and log "Pominięta mikroprzerwa"
-- [ ] 3.6 "Odłóż" brings the break back after the postpone time with only "Pomiń" shown
-- [ ] 3.7 The third break is "Długa przerwa" with a 5:00 countdown
-- [ ] 3.8 STOP during a break closes the window with no log entry
-- [ ] 3.9 After a restart the main window keeps its size and the break window stays centered
-- [ ] 3.10 Built app: no CSP violation and no "IPC custom protocol failed" in either window
+- [x] 3.3 Heads-up toast, then the break window on top of an editor, centered, with countdown and idea; typing continues into the editor and the mouse presses the buttons
+- [x] 3.4 At zero a chime sounds, the window disappears, and the event log shows "Mikroprzerwa"
+- [x] 3.5 "Pomiń" and Alt+F4 each close the window and log "Pominięta mikroprzerwa"
+- [x] 3.6 "Odłóż" brings the break back after the postpone time with only "Pomiń" shown
+- [x] 3.7 The third break is "Długa przerwa" with a 5:00 countdown
+- [x] 3.8 STOP during a break closes the window with no log entry
+- [x] 3.9 After a restart the main window keeps its size and the break window stays centered
+- [x] 3.10 Built app: no CSP violation and no "IPC custom protocol failed" in either window
 
 ### Phase 4: Settings section "Przerwy"
 

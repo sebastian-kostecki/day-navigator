@@ -1,0 +1,161 @@
+<!-- @dsCard group="Nawigacja" width=1312 height=1040 subtitle="Jeden pasek bez zawijania: 1280, 1024 i 800 px; pytanie, błędy, przerwa" -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>AppHeader — preview</title></head>
+<body>
+<div id="root" class="dn-demo-col"></div>
+<script>
+  var D = window.DayNav, h = React.createElement;
+  var VIEWS = [
+    { id: 'todo', label: 'Do zrobienia' }, { id: 'gitlab', label: 'GitLab' }, { id: 'github', label: 'GitHub' },
+    { id: 'tasks', label: 'Moje zadania' }, { id: 'work-time', label: 'Czas pracy' }, { id: 'health', label: 'Źródła' }
+  ];
+  var CONFIRM_TIMEOUT_MS = 6000;
+  var CONFIRM_GUARD_MS = 400;
+  function noop() {}
+
+  function isEditable(t) {
+    if (!(t instanceof HTMLElement)) return false;
+    if (t.isContentEditable) return true;
+    return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+  }
+
+  function items(active, onKey) {
+    return VIEWS.map(function (v, i) { return { id: v.id, label: v.label, key: String(i + 1), active: active === v.id }; });
+  }
+
+  /* Znaczniki licznika jak w WorkTimerHeader.tsx. */
+  function Timer(p) {
+    var qid = 'dn-q-' + p.uid;
+    var toggleRef = p.toggleRef;
+    var stop = p.pending === 'stop';
+    return h('div', { className: 'dn-timer' },
+      h('span', { className: p.running ? 'dn-rec kbd' : 'dn-rec kbd is-stopped' },
+        h('span', { 'aria-hidden': 'true' }, p.running ? '●' : '○'), ' ',
+        h('span', { className: 'dn-rec-word' }, p.running ? 'REC' : 'STOP')),
+      h('span', { className: 'clock dn-clock' }, h('span', { className: 'dn-sr-only' }, 'Dziś: '), p.clock),
+      h('div', { className: 'dn-timer-anchor' },
+        h(D.Button, {
+          ref: toggleRef, variant: p.running ? 'secondary' : 'primary', size: 'lg', className: 'dn-btn-mono',
+          'aria-expanded': Boolean(p.pending), onClick: p.onAsk
+        }, p.running ? 'STOP' : 'START'),
+        h(D.Popover, { open: Boolean(p.pending), onClose: p.onCancel || noop, anchorRef: toggleRef, 'aria-labelledby': qid },
+          h('div', { className: 'dn-timer-bubble' },
+            h('span', { id: qid, className: 'dn-timer-ask code' }, stop ? 'Zakończyć pracę?' : 'Rozpocząć pracę?'),
+            h('div', { className: 'dn-timer-bubble-actions' },
+              h(D.Button, { variant: stop ? 'secondary' : 'primary', size: 'lg', className: 'dn-btn-mono', onClick: p.onConfirm }, stop ? 'TAK, STOP' : 'TAK, START'),
+              h(D.Button, { ref: p.cancelRef, size: 'lg', onClick: p.onCancel }, 'Anuluj')))),
+        h(D.Popover, { open: Boolean(p.error) && !p.pending, onClose: noop, tone: 'error', role: 'alert', anchorRef: toggleRef }, p.error)));
+  }
+
+  /* Błąd licznika: przycisk z treścią w dymku i ponowienie obok. */
+  function TimerFault(p) {
+    var s = React.useState(Boolean(p.defaultOpen)), open = s[0], setOpen = s[1];
+    var chipRef = React.useRef(null);
+    return h('div', { className: 'dn-timer' },
+      h('div', { className: 'dn-timer-anchor' },
+        h(D.Button, {
+          ref: chipRef, variant: 'quiet', size: 'sm', icon: 'alert-triangle', className: 'dn-timer-fault',
+          'aria-expanded': open, onClick: function () { setOpen(!open); }
+        }, 'Czas pracy niedostępny'),
+        h(D.Popover, { open: open, onClose: function () { setOpen(false); }, tone: 'error', anchorRef: chipRef, 'aria-label': 'Błąd licznika czasu pracy' },
+          h('div', { className: 'dn-timer-bubble' },
+            h('span', null, 'Czas pracy niedostępny: baza jest zajęta (ostatnio OK 08:52)'),
+            h('div', { className: 'dn-timer-bubble-actions' }, h(D.Button, { size: 'sm' }, 'Spróbuj ponownie'))))),
+      h(D.Button, { variant: 'quiet', size: 'sm', icon: 'refresh', iconOnly: true, 'aria-label': 'Spróbuj ponownie', title: 'Spróbuj ponownie' }));
+  }
+
+  function Break(p) {
+    return h(D.Button, { variant: 'quiet', size: 'sm', icon: p.icon, 'aria-label': p.name, title: p.name, 'aria-haspopup': 'dialog' },
+      p.text ? h('span', { className: 'code' }, p.text) : null);
+  }
+  var WAITING = { icon: 'clock', text: '45 min', name: 'Przerwa za 45 min' };
+  var LONG = { icon: 'clock', text: '120 min', name: 'Długa przerwa za 120 min' };
+  var UNTIL = { icon: 'pause', text: 'do 14:30', name: 'Przerwy wstrzymane do 14:30' };
+  var PAUSED = { icon: 'pause', text: 'pauza', name: 'Przerwy wstrzymane' };
+
+  function Settings() {
+    return h(D.Button, { iconOnly: true, icon: 'settings', 'aria-label': 'Ustawienia' });
+  }
+
+  /* Żywy licznik: START/STOP pyta; TAK stosuje; START/STOP, Anuluj, Escape, klik obok albo 6 s anulują. */
+  function LiveTimer() {
+    var r = React.useState(true), running = r[0], setRunning = r[1];
+    var q = React.useState(null), asked = q[0], setAsked = q[1];
+    var toggleRef = React.useRef(null);
+    var cancelRef = React.useRef(null);
+    var pending = asked && (asked.action === 'stop') === running ? asked : null;
+
+    React.useEffect(function () {
+      if (!pending) return;
+      var toggle = toggleRef.current;
+      if (cancelRef.current) cancelRef.current.focus({ preventScroll: true });
+      var timeout = setTimeout(function () { setAsked(null); }, CONFIRM_TIMEOUT_MS);
+      return function () {
+        clearTimeout(timeout);
+        setTimeout(function () {
+          if (document.activeElement === document.body && toggle) toggle.focus({ preventScroll: true });
+        });
+      };
+    }, [pending]);
+
+    var cancel = React.useCallback(function () { setAsked(null); }, []);
+    return h(Timer, {
+      uid: 'live', running: running, clock: '05:12:34', pending: pending ? pending.action : null,
+      toggleRef: toggleRef, cancelRef: cancelRef,
+      onAsk: function () { setAsked(pending ? null : { action: running ? 'stop' : 'start', at: Date.now() }); },
+      onCancel: cancel,
+      onConfirm: function () {
+        if (!pending || Date.now() - pending.at < CONFIRM_GUARD_MS) return;
+        setAsked(null);
+        setRunning(pending.action === 'start');
+      }
+    });
+  }
+
+  /* Jedna ramka o stałej szerokości; `space` robi miejsce na dymek pod paskiem. */
+  function Bar(p) {
+    return h('div', { style: { width: p.width, paddingBottom: p.space || 0 } },
+      h('div', { className: 'code', style: { color: 'var(--ink-faint)', marginBottom: 6 } }, p.width + ' px · ' + p.caption),
+      h(D.AppHeader, { items: items(p.active), onSelect: p.onSelect || noop },
+        p.timer, h(Break, p.rest), h(Settings)));
+  }
+
+  function Demo() {
+    var s = React.useState('todo'), view = s[0], setView = s[1];
+
+    /* Klawisze 1–6 jak w App.tsx: bez modyfikatora, bez powtórzeń, nie w polach edycji. */
+    React.useEffect(function () {
+      function onKeyDown(e) {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+        if (e.defaultPrevented || isEditable(e.target)) return;
+        if (!/^[1-6]$/.test(e.key)) return;
+        var next = VIEWS[Number(e.key) - 1];
+        e.preventDefault();
+        setView(next.id);
+        requestAnimationFrame(function () {
+          var el = document.querySelector('.dn-nav [data-view="' + next.id + '"]');
+          if (el) el.focus({ preventScroll: true });
+        });
+      }
+      window.addEventListener('keydown', onKeyDown);
+      return function () { window.removeEventListener('keydown', onKeyDown); };
+    }, []);
+
+    return h(React.Fragment, null,
+      h(Bar, { width: 1280, caption: 'biegnie, przerwa za 45 min (żywy: klawisze 1–6, STOP pyta)', active: view, onSelect: setView,
+        timer: h(LiveTimer), rest: WAITING }),
+      h(Bar, { width: 1280, caption: 'pytanie „Zakończyć pracę?”', active: 'todo', space: 112, rest: WAITING,
+        timer: h(Timer, { uid: 'q', running: true, clock: '05:12:34', pending: 'stop', onCancel: noop }) }),
+      h(Bar, { width: 1024, caption: 'nieudany STOP', active: 'gitlab', space: 64, rest: LONG,
+        timer: h(Timer, { uid: 'e', running: true, clock: '05:12:34', error: 'Nie udało się zakończyć pracy: baza jest zajęta.' }) }),
+      h(Bar, { width: 1024, caption: 'błąd licznika z treścią w dymku, przerwy wstrzymane', active: 'work-time', space: 128, rest: PAUSED,
+        timer: h(TimerFault, { defaultOpen: true }) }),
+      h(Bar, { width: 800, caption: 'zatrzymany, pytanie, przerwy do 14:30', active: 'tasks', space: 112, rest: UNTIL,
+        timer: h(Timer, { uid: 'n', running: false, clock: '00:00:00', pending: 'start', onCancel: noop }) }),
+      h(Bar, { width: 800, caption: 'błąd licznika, przerwy do 14:30', active: 'tasks', rest: UNTIL, timer: h(TimerFault) }));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

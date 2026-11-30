@@ -179,6 +179,7 @@ pub fn run() {
             autostart::startup::start(app.handle(), settings_path.clone());
             runtime::start(app.handle(), settings_path.clone(), wake_rx);
             work_reminders::start(app.handle(), settings_path.clone());
+            breaks::start(app.handle(), settings_path.clone());
             // After `runtime::start`: the refresh threads wake `HealthState`.
             gitlab_refresh::start(app.handle(), settings_path.clone(), gitlab_rx);
             github_refresh::start(app.handle(), settings_path, github_rx);
@@ -249,7 +250,12 @@ pub fn run() {
             work_time::commands::work_week_report,
             work_time::commands::work_month_report_text,
             work_time::commands::set_day_off,
-            work_reminders::reminder_settings
+            work_reminders::reminder_settings,
+            breaks::commands::break_status,
+            breaks::commands::postpone_break,
+            breaks::commands::skip_break,
+            breaks::commands::pause_breaks,
+            breaks::commands::resume_breaks
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

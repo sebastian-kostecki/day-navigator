@@ -516,23 +516,23 @@ Migration v17 rebuilds `events` (today's rows only, by the pruning rule) with wi
 
 #### Automated
 
-- [x] 1.1 Rules and settings unit tests pass: `cargo test breaks` and `cargo test settings` in `src-tauri/`
-- [x] 1.2 Full Rust suite passes: `cargo test`
-- [x] 1.3 Formatting and lints pass: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`
+- [x] 1.1 Rules and settings unit tests pass: `cargo test breaks` and `cargo test settings` in `src-tauri/` — 62a034f
+- [x] 1.2 Full Rust suite passes: `cargo test` — 62a034f
+- [x] 1.3 Formatting and lints pass: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` — 62a034f
 
 ### Phase 2: Scheduler, idle and records
 
 #### Automated
 
-- [ ] 2.1 Migration test: v17 applies on a v16 database with existing events kept, and the four new kinds and source `breaks` insert and read back
-- [ ] 2.2 Engine test with a fake idle source: a tick past due yields `ShowBreak` and a skip writes `microBreakSkipped` to today's events
-- [ ] 2.3 `every_source_id_round_trips` passes with `Breaks`
-- [ ] 2.4 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
+- [x] 2.1 Migration test: v17 applies on a v16 database with existing events kept, and the four new kinds and source `breaks` insert and read back
+- [x] 2.2 Engine test with a fake idle source: a tick past due yields `ShowBreak` and a skip writes `microBreakSkipped` to today's events
+- [x] 2.3 `every_source_id_round_trips` passes with `Breaks`
+- [x] 2.4 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
 
 #### Manual
 
-- [ ] 2.5 With `microEveryMinutes: 1` and the timer running on a workday, the debug log shows the heads-up after ~50 s and a break due at ~1 min
-- [ ] 2.6 A broken `breaks` block shows a red "Przerwy" in "Źródła" with the fixed message, and no break or toast fires
+- [x] 2.5 With `microEveryMinutes: 1` and the timer running on a workday, the debug log shows the heads-up after ~50 s and a break due at ~1 min
+- [x] 2.6 A broken `breaks` block shows a red "Przerwy" in "Źródła" with the fixed message, and no break or toast fires
 
 ### Phase 3: Break window
 

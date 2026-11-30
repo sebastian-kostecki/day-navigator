@@ -380,7 +380,8 @@ pub(crate) fn toast(app: &AppHandle, area: &str, title: &str, body: &str) {
 }
 
 /// Settings first, then the app data store, which is reported even when
-/// `settings.json` is broken, then GitLab, GitHub, reminders and autostart.
+/// `settings.json` is broken, then GitLab, GitHub, reminders, breaks and
+/// autostart.
 fn probe_round(
     settings_path: &Option<PathBuf>,
     store: &StoreHandle,
@@ -402,6 +403,7 @@ fn probe_round(
     // Omitted without a settings path: the Settings source reports that.
     if let Some(p) = settings_path {
         sources.push(health::reminders_status(p));
+        sources.push(health::breaks_status(p));
     }
     // Absent until the start-up sync has finished.
     sources.extend(autostart);

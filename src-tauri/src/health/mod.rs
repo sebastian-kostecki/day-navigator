@@ -11,8 +11,8 @@ use crate::settings::NoticeSettings;
 use crate::store::BackupSummary;
 
 pub use probe::{
-    github_status, gitlab_status, probe, reminders_status, store_probe, store_status,
-    unresolved_config_dir,
+    breaks_status, github_status, gitlab_status, probe, reminders_status, store_probe,
+    store_status, unresolved_config_dir,
 };
 
 /// Longest tooltip the Windows tray accepts, in UTF-16 units (`szTip` holds 128
@@ -36,6 +36,8 @@ pub enum SourceId {
     Reminders,
     /// The `autostart` block and the Windows Run entry ("Autostart").
     Autostart,
+    /// The `breaks` block of `settings.json` ("Przerwy").
+    Breaks,
 }
 
 impl SourceId {
@@ -47,6 +49,7 @@ impl SourceId {
             SourceId::AppData => "app-data".to_string(),
             SourceId::Reminders => "reminders".to_string(),
             SourceId::Autostart => "autostart".to_string(),
+            SourceId::Breaks => "breaks".to_string(),
         }
     }
 }
@@ -226,9 +229,11 @@ pub fn filter_transitions(transitions: &[Transition], notices: NoticeSettings) -
         .iter()
         .filter(|t| match t.id {
             SourceId::Gitlab | SourceId::Github => notices.source_problems,
-            SourceId::Settings | SourceId::AppData | SourceId::Reminders | SourceId::Autostart => {
-                true
-            }
+            SourceId::Settings
+            | SourceId::AppData
+            | SourceId::Reminders
+            | SourceId::Autostart
+            | SourceId::Breaks => true,
         })
         .cloned()
         .collect()
@@ -454,6 +459,7 @@ mod tests {
             (SourceId::Github, false),
             (SourceId::Reminders, true),
             (SourceId::Autostart, true),
+            (SourceId::Breaks, true),
         ] {
             let one = [failed(id)];
             let want = if stays { one.to_vec() } else { Vec::new() };
@@ -503,6 +509,7 @@ mod tests {
         assert_eq!(SourceId::Github.key(), "github");
         assert_eq!(SourceId::Reminders.key(), "reminders");
         assert_eq!(SourceId::Autostart.key(), "autostart");
+        assert_eq!(SourceId::Breaks.key(), "breaks");
     }
 
     #[test]

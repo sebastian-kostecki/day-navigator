@@ -42,6 +42,14 @@ function rowOf(e: EventEntry): Row {
       return { label: `${e.label}: błąd — ${e.reason}`, subject: null, tone: "error" };
     case "sourceRecovered":
       return { label: `${e.label}: znowu działa`, subject: null, tone: "ok" };
+    case "microBreakDone":
+      return { label: "Mikroprzerwa", subject: null, tone: "plain" };
+    case "longBreakDone":
+      return { label: "Długa przerwa", subject: null, tone: "plain" };
+    case "microBreakSkipped":
+      return { label: "Pominięta mikroprzerwa", subject: null, tone: "plain" };
+    case "longBreakSkipped":
+      return { label: "Pominięta długa przerwa", subject: null, tone: "plain" };
   }
 }
 

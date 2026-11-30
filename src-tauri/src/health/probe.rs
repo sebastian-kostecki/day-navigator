@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use super::{AppDataDetails, SourceId, SourceState, SourceStatus};
 use crate::github::{GithubSnapshot, GithubState};
 use crate::gitlab::{GitlabSnapshot, GitlabState};
-use crate::settings::{SettingsError, check_settings, load_reminder_settings};
+use crate::settings::{SettingsError, check_settings, load_break_settings, load_reminder_settings};
 use crate::store::{StoreError, StoreHandle};
 
 /// One check of `settings.json` as a whole. Always one `settings` entry: `Ok`,
@@ -151,6 +151,27 @@ pub fn reminders_status(settings_path: &Path) -> SourceStatus {
     SourceStatus {
         id: SourceId::Reminders,
         label: "Przypomnienia".to_string(),
+        state,
+    }
+}
+
+/// Fixed text for an invalid `breaks` block. Names the accepted shape and never
+/// echoes the user's values.
+const BREAKS_INVALID_PL: &str = "Blok „breaks” w settings.json jest nieprawidłowy: enabled i headsUp to true albo false, microEveryMinutes 1–120, microSeconds 10–300, longEvery 2–10, longMinutes 1–30, postponeMinutes 1–30. Przerwy są wyłączone.";
+
+/// The "Przerwy" source: Ok when the `breaks` block parses (also when it or the
+/// file is absent), otherwise `SettingsInvalid` with a fixed message.
+pub fn breaks_status(settings_path: &Path) -> SourceStatus {
+    let state = match load_break_settings(settings_path) {
+        Ok(_) => SourceState::Ok,
+        Err(_) => SourceState::Error {
+            kind: "SettingsInvalid".to_string(),
+            message: BREAKS_INVALID_PL.to_string(),
+        },
+    };
+    SourceStatus {
+        id: SourceId::Breaks,
+        label: "Przerwy".to_string(),
         state,
     }
 }
@@ -403,6 +424,33 @@ mod tests {
             }
         );
         assert!(!REMINDERS_INVALID_PL.contains("99999"));
+    }
+
+    #[test]
+    fn breaks_status_follows_the_block() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let s = breaks_status(&path);
+        assert_eq!(s.id, SourceId::Breaks);
+        assert_eq!(s.label, "Przerwy");
+        assert_eq!(s.state, SourceState::Ok);
+
+        std::fs::write(&path, r#"{"version":1,"breaks":{"microEveryMinutes":2}}"#).unwrap();
+        assert_eq!(breaks_status(&path).state, SourceState::Ok);
+
+        std::fs::write(
+            &path,
+            r#"{"version":1,"breaks":{"longEvery":1,"headsUp":"Sekret-Testowy"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            breaks_status(&path).state,
+            SourceState::Error {
+                kind: "SettingsInvalid".to_string(),
+                message: BREAKS_INVALID_PL.to_string(),
+            }
+        );
+        assert!(!BREAKS_INVALID_PL.contains("Sekret"));
     }
 
     #[test]

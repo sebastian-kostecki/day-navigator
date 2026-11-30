@@ -6,7 +6,7 @@ export type EventItemSource = "own" | "gitlab" | "github";
 
 /** Mirrors `health::SourceId` (its stable key). */
 export type EventSourceId =
-  "settings" | "app-data" | "gitlab" | "github" | "reminders" | "autostart";
+  "settings" | "app-data" | "gitlab" | "github" | "reminders" | "autostart" | "breaks";
 
 /** Mirrors `events::Subject`; `reference` is null for an own task. */
 interface EventSubject {
@@ -25,6 +25,10 @@ export type EventEntry = { id: number; at: string } & (
   | { kind: "workStopped" }
   | { kind: "sourceError"; sourceId: EventSourceId; label: string; reason: string }
   | { kind: "sourceRecovered"; sourceId: EventSourceId; label: string }
+  | { kind: "microBreakDone" }
+  | { kind: "longBreakDone" }
+  | { kind: "microBreakSkipped" }
+  | { kind: "longBreakSkipped" }
 );
 
 /** Mirrors `events::EventLog`: today's events, newest first, at most 200. */

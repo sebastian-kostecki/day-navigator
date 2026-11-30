@@ -538,32 +538,32 @@ Migration v17 rebuilds `events` (today's rows only, by the pruning rule) with wi
 
 #### Automated
 
-- [x] 3.1 Effect-order test passes: `cargo test breaks`
-- [x] 3.2 Full checks pass, and `npm run build` emits `dist/break.html`
+- [x] 3.1 Effect-order test passes: `cargo test breaks` — 0437966
+- [x] 3.2 Full checks pass, and `npm run build` emits `dist/break.html` — 0437966
 
 #### Manual
 
-- [x] 3.3 Heads-up toast, then the break window on top of an editor, centered, with countdown and idea; typing continues into the editor and the mouse presses the buttons
-- [x] 3.4 At zero a chime sounds, the window disappears, and the event log shows "Mikroprzerwa"
-- [x] 3.5 "Pomiń" and Alt+F4 each close the window and log "Pominięta mikroprzerwa"
-- [x] 3.6 "Odłóż" brings the break back after the postpone time with only "Pomiń" shown
-- [x] 3.7 The third break is "Długa przerwa" with a 5:00 countdown
-- [x] 3.8 STOP during a break closes the window with no log entry
-- [x] 3.9 After a restart the main window keeps its size and the break window stays centered
-- [x] 3.10 Built app: no CSP violation and no "IPC custom protocol failed" in either window
+- [x] 3.3 Heads-up toast, then the break window on top of an editor, centered, with countdown and idea; typing continues into the editor and the mouse presses the buttons — 0437966
+- [x] 3.4 At zero a chime sounds, the window disappears, and the event log shows "Mikroprzerwa" — 0437966
+- [x] 3.5 "Pomiń" and Alt+F4 each close the window and log "Pominięta mikroprzerwa" — 0437966
+- [x] 3.6 "Odłóż" brings the break back after the postpone time with only "Pomiń" shown — 0437966
+- [x] 3.7 The third break is "Długa przerwa" with a 5:00 countdown — 0437966
+- [x] 3.8 STOP during a break closes the window with no log entry — 0437966
+- [x] 3.9 After a restart the main window keeps its size and the break window stays centered — 0437966
+- [x] 3.10 Built app: no CSP violation and no "IPC custom protocol failed" in either window — 0437966
 
 ### Phase 4: Settings section "Przerwy"
 
 #### Automated
 
-- [ ] 4.1 Section save tests cover `breaks` (valid save, out-of-range field errors, conflict, unknown keys and order kept)
-- [ ] 4.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
+- [x] 4.1 Section save tests cover `breaks` (valid save, out-of-range field errors, conflict, unknown keys and order kept)
+- [x] 4.2 Full checks pass: fmt, clippy, cargo test, lint, format:check, build
 
 #### Manual
 
-- [ ] 4.3 "Przerwy" is the eighth tab with defaults when absent, and a saved interval takes effect without a restart
-- [ ] 4.4 `longEvery: 1` shows a field error and nothing is written
-- [ ] 4.5 Turning breaks off during a break closes the window
+- [x] 4.3 "Przerwy" is the eighth tab with defaults when absent, and a saved interval takes effect without a restart
+- [x] 4.4 `longEvery: 1` shows a field error and nothing is written
+- [x] 4.5 Turning breaks off during a break closes the window
 
 ### Phase 5: Header, pause, tray and docs
 

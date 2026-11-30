@@ -3,6 +3,7 @@ import { Button, Dialog, ErrorState, Notice, Tabs, formatClock } from "../compon
 import { openSettingsErrorMessage, openSettingsFile } from "./api";
 import { sectionErrors } from "./fieldErrors";
 import { AutostartSection } from "./sections/AutostartSection";
+import { BreaksSection } from "./sections/BreaksSection";
 import { GithubSection } from "./sections/GithubSection";
 import { GitlabSection } from "./sections/GitlabSection";
 import { NoticesSection } from "./sections/NoticesSection";
@@ -23,6 +24,7 @@ const LABELS: Record<SectionId, string> = {
   reminders: "Przypomnienia",
   notices: "Powiadomienia",
   autostart: "Autostart",
+  breaks: "Przerwy",
 };
 
 const PANEL_ID = "settings-panel";
@@ -167,6 +169,13 @@ function SettingsScreen({ active }: { active: SectionId }) {
               onChange={(form) => change("autostart", form)}
               errors={errors("autostart")}
               status={sections.autostart.status}
+            />
+          </SectionShell>
+          <SectionShell {...shell("breaks")}>
+            <BreaksSection
+              form={sections.breaks.form}
+              onChange={(form) => change("breaks", form)}
+              errors={errors("breaks")}
             />
           </SectionShell>
         </div>

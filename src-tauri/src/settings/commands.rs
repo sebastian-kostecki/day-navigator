@@ -16,15 +16,15 @@ use super::FieldError;
 use super::document::{Document, ReadError, fingerprint};
 use super::sections::check_block;
 pub use super::sections::{
-    AutostartForm, DimensionForm, FilterForm, GithubForm, GitlabForm, NoticesForm, RemindersForm,
-    SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
+    AutostartForm, BreaksForm, DimensionForm, FilterForm, GithubForm, GitlabForm, NoticesForm,
+    RemindersForm, SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
 };
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
 use crate::health::SourceStatus;
 use crate::runtime::HealthState;
 use crate::settings_file::settings_path;
-use crate::{BackgroundFailed, autostart, blocking, todo, work_time};
+use crate::{BackgroundFailed, autostart, blocking, breaks, todo, work_time};
 
 /// Emitted after a successful save. The payload names the section only.
 pub const CHANGED_EVENT: &str = "settings-changed";
@@ -279,6 +279,7 @@ fn apply_saved(app: &AppHandle, path: &Path, section: &SectionInput) -> Option<S
             }
         }
         SectionInput::WorkTime(_) => work_time::commands::notify(app),
+        SectionInput::Breaks(_) => breaks::wake(app),
         SectionInput::Reminders(_) | SectionInput::Notices(_) | SectionInput::Autostart(_) => {}
     }
 

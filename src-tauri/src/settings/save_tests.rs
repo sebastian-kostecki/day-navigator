@@ -29,10 +29,11 @@ const FILLED: &str = r#"{
   "reminders": {"longRunningHours": false, "notRunningAfter": "08:30"},
   "notices": {"newAssignments": false, "sourceProblems": true, "daySummary": false},
   "autostart": {"enabled": true},
+  "breaks": {"microEveryMinutes": 25, "headsUp": false},
   "mine": [1, 2]
 }"#;
 
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 8] = [
     "gitlab",
     "github",
     "todo",
@@ -40,6 +41,7 @@ const SECTIONS: [&str; 7] = [
     "reminders",
     "notices",
     "autostart",
+    "breaks",
 ];
 
 fn setup(text: &str) -> (TempDir, PathBuf) {
@@ -76,6 +78,7 @@ fn request(view: &SettingsView, name: &str) -> SaveRequest {
         "reminders" => of!(reminders, Reminders),
         "notices" => of!(notices, Notices),
         "autostart" => of!(autostart, Autostart),
+        "breaks" => of!(breaks, Breaks),
         other => panic!("unknown section {other}"),
     };
     assert_eq!(section.name(), name);
@@ -147,6 +150,7 @@ fn everything(path: &Path) -> String {
         load_reminder_settings(path),
         load_notice_settings(path),
         load_autostart_settings(path),
+        load_break_settings(path),
     );
     format!("{first:?} {second:?}")
 }
@@ -232,6 +236,18 @@ fn a_missing_file_shows_the_defaults_and_is_not_created() {
             json!({"newAssignments": true, "sourceProblems": true, "daySummary": true}),
         ),
         ("autostart", json!({"enabled": false})),
+        (
+            "breaks",
+            json!({
+                "enabled": true,
+                "microEveryMinutes": "20",
+                "microSeconds": "20",
+                "longEvery": "3",
+                "longMinutes": "5",
+                "postponeMinutes": "5",
+                "headsUp": true
+            }),
+        ),
     ];
     for (name, form) in defaults {
         assert_eq!(sections[name]["form"], form, "{name}");
@@ -318,6 +334,7 @@ fn an_empty_host_or_empty_repos_removes_the_block() {
             "reminders",
             "notices",
             "autostart",
+            "breaks",
             "mine"
         ]
     );
@@ -588,4 +605,132 @@ fn the_request_deserializes_from_the_ui_shape_and_hides_values_in_debug() {
     assert_eq!(request.section.name(), "github");
     assert!(request.replace_invalid);
     assert!(!format!("{request:?}").contains(MARKER));
+}
+
+#[test]
+fn the_breaks_section_saves_reads_back_and_keeps_the_rest() {
+    let (_dir, path) = setup(FILLED);
+    let before = on_disk(&path);
+    let edit = edit!(Breaks, |form| {
+        assert_eq!(form.micro_every_minutes, "25");
+        assert!(!form.heads_up);
+        form.micro_every_minutes = " 30 ".into();
+        form.micro_seconds = String::new();
+        form.long_every = "4".into();
+        form.heads_up = true;
+        form.enabled = false;
+    });
+    save_edited(&path, "breaks", edit).unwrap();
+    let after = on_disk(&path);
+    assert_eq!(
+        after["breaks"],
+        json!({
+            "enabled": false,
+            "microEveryMinutes": 30,
+            "longEvery": 4,
+            "longMinutes": 5,
+            "postponeMinutes": 5
+        })
+    );
+    assert_eq!(keys(&after), keys(&before));
+    for key in keys(&before).iter().filter(|k| *k != "breaks") {
+        assert_eq!(after[key], before[key], "{key}");
+    }
+    let loaded = load_break_settings(&path).unwrap();
+    assert!(!loaded.enabled);
+    assert_eq!((loaded.micro_every_minutes, loaded.long_every), (30, 4));
+}
+
+#[test]
+fn all_default_breaks_remove_the_block() {
+    let (_dir, path) = setup(FILLED);
+    let edit = edit!(Breaks, |form| {
+        form.micro_every_minutes = String::new();
+        form.micro_seconds = String::new();
+        form.long_every = String::new();
+        form.long_minutes = String::new();
+        form.postpone_minutes = String::new();
+        form.heads_up = true;
+    });
+    save_edited(&path, "breaks", edit).unwrap();
+    assert!(on_disk(&path).get("breaks").is_none());
+}
+
+#[test]
+fn breaks_out_of_range_numbers_are_field_errors_and_nothing_is_written() {
+    let (_dir, path) = setup(FILLED);
+    type Set = fn(&mut BreaksForm);
+    let cases: [(Set, &str); 7] = [
+        (|f| f.long_every = "1".into(), "breaks.longEvery"),
+        (
+            |f| f.micro_every_minutes = "121".into(),
+            "breaks.microEveryMinutes",
+        ),
+        (|f| f.micro_seconds = "9".into(), "breaks.microSeconds"),
+        (|f| f.long_minutes = "31".into(), "breaks.longMinutes"),
+        (
+            |f| f.postpone_minutes = "0".into(),
+            "breaks.postponeMinutes",
+        ),
+        (
+            |f| f.postpone_minutes = "abc".into(),
+            "breaks.postponeMinutes",
+        ),
+        (|f| f.micro_seconds = "20.5".into(), "breaks.microSeconds"),
+    ];
+    for (set, field) in cases {
+        let err = save_edited(&path, "breaks", |section| {
+            let SectionInput::Breaks(form) = section else {
+                panic!("wrong section");
+            };
+            set(form);
+        })
+        .unwrap_err();
+        assert_eq!(only_field(err), field);
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), FILLED);
+}
+
+#[test]
+fn a_breaks_block_changed_on_disk_is_a_conflict() {
+    let (_dir, path) = setup(FILLED);
+    let request = request(&read_view(&path).unwrap(), "breaks");
+    let edited = FILLED.replace("\"microEveryMinutes\": 25", "\"microEveryMinutes\": 26");
+    assert_ne!(edited, FILLED);
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::Conflict {
+            blocks: vec!["breaks".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+}
+
+#[test]
+fn an_invalid_breaks_block_on_disk_needs_a_confirmation() {
+    let text = r#"{"version":1,"breaks":{"longEvery":1}}"#;
+    let (_dir, path) = setup(text);
+    let view = read_view(&path).unwrap();
+    assert_eq!(view.sections.breaks.invalid_blocks, ["breaks"]);
+    assert_eq!(view.sections.breaks.form.long_every, "3");
+    let mut request = request(&view, "breaks");
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::InvalidOnDisk {
+            blocks: vec!["breaks".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    request.replace_invalid = true;
+    save(&path, &request).unwrap();
+    assert!(on_disk(&path)["breaks"].get("longEvery").is_some());
+    assert!(
+        read_view(&path)
+            .unwrap()
+            .sections
+            .breaks
+            .invalid_blocks
+            .is_empty()
+    );
 }

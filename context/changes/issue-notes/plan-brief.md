@@ -27,7 +27,8 @@ In "Praca (GitLab)" and "To do", an issue title opens its note in Obsidian. If t
 | Scope | GitLab issues only, in GitLab view and To do | Matches `Issues/` in the vault; MRs and GitHub stay web-only. |
 | Not configured | Message with a link to the "Notatki" settings section | Surfaces the failure instead of silently opening the web page. |
 | Issue off the list | Open an existing note using the iid from the reference and the title from To do; never create one | The note is local, so starting without VPN or a closed To do entry still lands in it; creation stays tied to fresh GitLab data. |
-| Helper App naming | Confirmed by the user at the end of Phase 1, before any Rust rule | A wrong sanitising rule would create a duplicate note for every title with special characters. |
+| Helper App naming | Confirmed in Phase 1: `{iid} {title}`, forbidden characters removed | A wrong sanitising rule would create a duplicate note for every title with special characters. |
+| Find by iid | When the exact name is missing, open the one file in the folder named `<iid> …` (names only, never contents); two matches give a message | A renamed issue or a small naming difference must not create a second note. |
 
 ## Scope
 

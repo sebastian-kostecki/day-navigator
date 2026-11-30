@@ -40,7 +40,7 @@ This needs a narrow, written exception to the vault Non-Goal: the app may check 
 
 ## What We're NOT Doing
 
-- No reading of note text, no parsing of frontmatter, no search through the vault. Finding a note relies only on the file name pattern.
+- No reading of note text, no parsing of frontmatter, no search through the vault. Finding a note relies only on file names: the pattern, and, when it starts with `{iid}`, the names of the files directly in `issueNotes.folder`.
 - No change to an existing note: no update of `Status`, `Today` or labels, and no re-sync when the issue changes on GitLab.
 - No notes for merge requests or GitHub issues.
 - No template file, no Templater, no subfolders in the pattern.
@@ -180,6 +180,8 @@ Add the `issue_notes` module and the `open_issue_note` command: resolve the issu
 
   Then `# <title>` and, when present, the web URL on its own line. Strings are YAML double-quoted with `\` and `"` escaped. Line endings are `\n`.
 - `obsidian_open_uri(abs_path: &Path) -> String`: `obsidian://open?path=` followed by the UTF-8 bytes of the path, percent-encoded. Only RFC 3986 unreserved characters (`A-Z a-z 0-9 - . _ ~`) are kept.
+- `iid_prefix(pattern) -> Option<String>` (added 2026-11-30, user decision after 1.8): when the pattern starts with `{iid}`, returns the literal text that follows it up to the next placeholder (for `{iid} {title}` that is `" "`). Otherwise `None`, and find-by-iid is off.
+- `matches_iid(file_name: &str, iid: u64, sep: &str) -> bool`: true for a name ending in `.md` (case-insensitive) whose stem is exactly `<iid>`, or starts with `<iid><sep>` when `sep` is not empty. `123 x.md` matches 123; `1234 x.md`, `123x.md` (sep `" "`) and `123 x.txt` do not.
 
 #### 2. IO and the open seam
 
@@ -191,6 +193,7 @@ Add the `issue_notes` module and the `open_issue_note` command: resolve the issu
 - returns `FolderMissing` if `folder` is not an existing directory;
 - builds the path `folder.join(stem + ".md")`;
 - if the file exists, it is opened;
+- if it is missing and find-by-iid is on (`iid_prefix` is `Some`), lists the names of the regular files directly in `folder` (`read_dir`, no recursion, no file is opened or read). Exactly one name passing `matches_iid` is opened as the note and never written. Two or more give `AmbiguousNote` and nothing is created or opened. A `read_dir` failure gives `FolderMissing`. No match goes on below;
 - if it is missing and `stub` is `None` (open-only), returns `NoteMissing` and creates nothing;
 - otherwise it is created with create-new and the stub (`AlreadyExists` counts as existing; any other error is `CreateFailed`).
 
@@ -210,7 +213,7 @@ A trait `NoteOpener { fn open(&self, uri: &str) -> Result<(), ()> }` has a Tauri
   2. `todo::gitlab_issue_title(store, reference) -> Result<Option<String>, StoreError>` (new, read-only, called through `with_store` inside `spawn_blocking`) finds a GitLab issue entry with that reference in the To do list. A hit gives the title only and no stub, so the note is opened if it exists and never created. A store error is logged by kind and treated as no hit.
   3. No hit at all: `ListUnavailable` when `kept_full` is `None`, otherwise `NotInList`.
 - `EnsureError::NoteMissing` from an open-only call maps to `ListUnavailable` when `kept_full` is `None`, otherwise to `NotInList`.
-- `IssueNoteError` (`thiserror` + `Serialize`, `#[serde(tag = "kind", content = "detail")]`) has the variants `NotConfigured`, `InvalidSettings`, `FolderMissing`, `ListUnavailable`, `NotInList`, `InvalidName`, `CreateFailed`, `OpenFailed`, none carrying a value.
+- `IssueNoteError` (`thiserror` + `Serialize`, `#[serde(tag = "kind", content = "detail")]`) has the variants `NotConfigured`, `InvalidSettings`, `FolderMissing`, `ListUnavailable`, `NotInList`, `InvalidName`, `AmbiguousNote`, `CreateFailed`, `OpenFailed`, none carrying a value.
 - The command is registered in `generate_handler!`. Logs name only the variant.
 
 ### Success Criteria:
@@ -224,11 +227,15 @@ A trait `NoteOpener { fn open(&self, uri: &str) -> Result<(), ()> }` has a Tauri
   - a reserved name;
   - the stub with and without milestone, labels and URL, and with `"` and `\` in a label;
   - the URI for a path with spaces, a drive colon, backslashes and non-ASCII letters;
+  - `iid_prefix` for `{iid} {title}`, `{iid}`, `{title} {iid}` and `{project}-{iid}`, and `matches_iid` for the matching and non-matching names listed in its contract;
   - `parse_issue_reference` for a nested project path, a merge request reference, a zero iid and a missing `#`.
 - `mod.rs` tests on a `tempfile` folder cover:
   - a missing folder gives `FolderMissing` and nothing is created;
   - an existing note is opened and its bytes are unchanged;
   - a missing note is created once with the stub, and a second call opens it without rewriting it;
+  - with `{iid} {title}`, an existing `<iid> <old title>.md` is found and opened when the title changed: its bytes are unchanged and no second note is created;
+  - two files matching the iid give `AmbiguousNote`, and nothing is created or opened;
+  - `<iid>0 other.md` (a longer iid) is not taken for `<iid>`;
   - an open-only call (no stub) on a missing note gives `NoteMissing` and creates nothing;
   - the fake opener records exactly one URI per call.
 - Command-level tests with a seeded `GitlabRefreshState` and a test store cover:
@@ -271,6 +278,7 @@ The issue title opens the note, the web page gets its own icon button, and failu
   - "Zgłoszenia nie ma na bieżącej liście GitLaba"
   - "Nie udało się utworzyć notatki"
   - "Nie udało się otworzyć Obsidiana"
+  - "Kilka notatek pasuje do tego zgłoszenia" (for `AmbiguousNote`)
   - and so on for the other variants.
 
 #### 2. GitLab view rows
@@ -346,7 +354,7 @@ None. The block is optional, and older settings files load unchanged.
 ## Open Risks & Assumptions
 
 - Helper App's note shape, confirmed by the user in Phase 1 (1.8, 2026-11-30), invented example: issue #123 "Fix login: timeout" in project `shop` is `123 Fix login timeout.md`. That is the pattern `{iid} {title}`; characters a file name cannot hold are removed (the plan's default sanitising rule). The frontmatter order is `Status` (list), `Milestone`, `Priority`, `Labels` (list), `Today`, as the stub writes it. Phase 3 compares a created stub with a real note again.
-- With `{title}` in the pattern, renaming an issue on GitLab makes the app miss the old note and create a second one. The settings hint recommends `{iid}`.
+- With `{title}` in the pattern, renaming an issue on GitLab would make the app miss the old note. Helper App uses `{iid} {title}`, so find-by-iid (user decision, 2026-11-30) covers it: a missing exact name falls back to the one file in the folder named `<iid> …`. A pattern with `{title}` that does not start with `{iid}` keeps the risk.
 - Helper App may later sync over a note the app created. Whether it overwrites, merges or duplicates is Helper App's behaviour and outside this app.
 - When Obsidian is not installed, Windows may show its own "choose an app" dialog instead of returning an error. Then `OpenFailed` is not shown. This is accepted.
 - A To do entry whose project moved keeps its old reference (`todo/mod.rs:70-71`). With `{project}` in the pattern, its note is looked up under the old project name.
@@ -373,30 +381,30 @@ None. The block is optional, and older settings files load unchanged.
 
 #### Automated
 
-- [x] 1.1 Validator tests for the issueNotes block pass
-- [x] 1.2 Save tests for the issueNotes section pass
-- [x] 1.3 cargo fmt and clippy pass
-- [x] 1.4 npm lint, format:check and build pass
+- [x] 1.1 Validator tests for the issueNotes block pass — 519c29c
+- [x] 1.2 Save tests for the issueNotes section pass — 519c29c
+- [x] 1.3 cargo fmt and clippy pass — 519c29c
+- [x] 1.4 npm lint, format:check and build pass — 519c29c
 
 #### Manual
 
-- [x] 1.5 Settings dialog shows and saves the Notatki section
-- [x] 1.6 Invalid pattern shows value-free field errors
-- [x] 1.7 PRD, AGENTS.md and roadmap state the same narrow exception
-- [x] 1.8 Helper App note name and frontmatter shape confirmed and recorded
+- [x] 1.5 Settings dialog shows and saves the Notatki section — 519c29c
+- [x] 1.6 Invalid pattern shows value-free field errors — 519c29c
+- [x] 1.7 PRD, AGENTS.md and roadmap state the same narrow exception — 519c29c
+- [x] 1.8 Helper App note name and frontmatter shape confirmed and recorded — 519c29c
 
 ### Phase 2: Opening a note in Rust
 
 #### Automated
 
-- [ ] 2.1 rules.rs unit tests pass
-- [ ] 2.2 ensure_note tests on temporary folders pass
-- [ ] 2.3 Command-level lookup tests pass
-- [ ] 2.4 cargo fmt, clippy and test pass
+- [x] 2.1 rules.rs unit tests pass
+- [x] 2.2 ensure_note tests on temporary folders pass
+- [x] 2.3 Command-level lookup tests pass
+- [x] 2.4 cargo fmt, clippy and test pass
 
 #### Manual
 
-- [ ] 2.5 Command creates a missing note once and opens it in the right Obsidian vault
+- [x] 2.5 Command creates a missing note once and opens it in the right Obsidian vault
 
 ### Phase 3: UI in GitLab and To do
 

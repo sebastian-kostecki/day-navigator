@@ -12,6 +12,7 @@ pub mod gitlab_refresh;
 pub mod gitlab_view_state;
 pub mod health;
 pub mod hidden_issues;
+pub mod issue_notes;
 pub mod new_assignments;
 pub mod own_tasks;
 pub mod runtime;
@@ -230,6 +231,7 @@ pub fn run() {
             settings::commands::settings_view,
             settings::commands::save_settings_section,
             backups_folder::open_backups_folder,
+            issue_notes::commands::open_issue_note,
             github_refresh::github_snapshot,
             github_refresh::refresh_github,
             github_refresh::mark_github_seen,

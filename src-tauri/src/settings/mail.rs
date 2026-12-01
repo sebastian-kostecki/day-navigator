@@ -13,6 +13,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::SUPPORTED_VERSION;
+use super::document::fingerprint;
 use super::field_error::{FieldError, NOT_TRUE_OR_FALSE, checked, object_with_keys, present};
 use crate::mail::rules::{DeleteRule, MoveRule, Rules};
 
@@ -75,10 +76,16 @@ pub struct MailSettingsInvalid;
 /// A missing file, an absent or `null` block is no mailboxes. Anything else
 /// wrong, a file-level problem included, is `MailSettingsInvalid`.
 pub fn load_mail(path: &Path) -> Result<MailSettings, MailSettingsInvalid> {
+    load_mail_marked(path).map(|(settings, _)| settings)
+}
+
+/// [`load_mail`] plus the fingerprint of the block that was read, the same mark
+/// the settings view gives for `mail`.
+pub fn load_mail_marked(path: &Path) -> Result<(MailSettings, String), MailSettingsInvalid> {
     let bytes = match fs::read(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(MailSettings::default());
+            return Ok((MailSettings::default(), fingerprint(None)));
         }
         Err(_) => return Err(MailSettingsInvalid),
     };
@@ -89,15 +96,17 @@ pub fn load_mail(path: &Path) -> Result<MailSettings, MailSettingsInvalid> {
     parse_mail(text)
 }
 
-fn parse_mail(text: &str) -> Result<MailSettings, MailSettingsInvalid> {
+fn parse_mail(text: &str) -> Result<(MailSettings, String), MailSettingsInvalid> {
     let value: Value = serde_json::from_str(text).map_err(|_| MailSettingsInvalid)?;
     if value.get("version").and_then(|v| v.as_u64()) != Some(SUPPORTED_VERSION) {
         return Err(MailSettingsInvalid);
     }
-    let Some(block) = value.get("mail") else {
-        return Ok(MailSettings::default());
+    let block = value.get("mail");
+    let settings = match block {
+        None => MailSettings::default(),
+        Some(block) => validate_mail(block).map_err(|_| MailSettingsInvalid)?,
     };
-    validate_mail(block).map_err(|_| MailSettingsInvalid)
+    Ok((settings, fingerprint(block)))
 }
 
 /// Checks a `mail` block, reporting every bad field; `null` is no mailboxes.

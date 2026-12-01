@@ -50,6 +50,8 @@ function rowOf(e: EventEntry): Row {
       return { label: "Pominięta mikroprzerwa", subject: null, tone: "plain" };
     case "longBreakSkipped":
       return { label: "Pominięta długa przerwa", subject: null, tone: "plain" };
+    case "mailRun":
+      return { label: e.label, subject: e.title, tone: "plain" };
   }
 }
 

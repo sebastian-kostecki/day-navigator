@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { MailAccount, MailFolder, PasswordStatus } from "./types";
+import type { MailAccount, MailFolder, MailStatus, PasswordStatus } from "./types";
 
 /** Sent once and never read back. A failure rejects with `MailError`. */
 export function setMailPassword(account: MailAccount, password: string): Promise<void> {
@@ -32,4 +32,13 @@ export function listMailFolders(account: MailAccount, port: number): Promise<Mai
     port,
     username: account.username,
   });
+}
+
+/** Asks for a pass over the saved mailboxes. A failure rejects with `MailError`. */
+export function runMailNow(): Promise<void> {
+  return invoke<void>("run_mail_now");
+}
+
+export function mailStatus(): Promise<MailStatus> {
+  return invoke<MailStatus>("mail_status");
 }

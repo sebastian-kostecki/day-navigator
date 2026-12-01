@@ -5,9 +5,10 @@ use std::path::Path;
 
 use chrono::NaiveDate;
 
-use super::{AppDataDetails, SourceId, SourceState, SourceStatus};
+use super::{AppDataDetails, SourceId, SourceState, SourceStatus, short_reason};
 use crate::github::{GithubSnapshot, GithubState};
 use crate::gitlab::{GitlabSnapshot, GitlabState};
+use crate::mail::engine::{MailStatus, RunError};
 use crate::settings::{SettingsError, check_settings, load_break_settings, load_reminder_settings};
 use crate::store::{StoreError, StoreHandle};
 
@@ -129,6 +130,47 @@ pub fn github_status(snapshot: &GithubSnapshot) -> Option<SourceStatus> {
     Some(SourceStatus {
         id: SourceId::Github,
         label: "GitHub".to_string(),
+        state,
+    })
+}
+
+/// The "Poczta" source derived from the last mail pass. `None` until one has
+/// finished. Rule errors alone are no source error; otherwise the first failing
+/// mailbox gives the kind. Messages never name a mailbox.
+pub fn mail_status(status: &MailStatus) -> Option<SourceStatus> {
+    let state = match status.error {
+        Some(error) => SourceState::Error {
+            kind: error.kind().to_string(),
+            message: match error {
+                RunError::SettingsInvalid => {
+                    "Blok „mail” w settings.json jest nieprawidłowy. Reguły poczty nie są uruchamiane."
+                }
+                RunError::ThreadDown => "Wątek poczty nie działa. Uruchom aplikację ponownie.",
+            }
+            .to_string(),
+        },
+        // No pass has run yet.
+        None if status.block_fingerprint.is_none() => return None,
+        None if status.mailboxes.is_empty() => SourceState::NotConfigured,
+        None => {
+            let mut failed = status.mailboxes.iter().filter_map(|m| m.error);
+            match failed.next() {
+                None => SourceState::Ok,
+                Some(kind) => SourceState::Error {
+                    kind: kind.to_string(),
+                    message: format!(
+                        "Skrzynki z błędem: {} z {} ({}).",
+                        1 + failed.count(),
+                        status.mailboxes.len(),
+                        short_reason(kind)
+                    ),
+                },
+            }
+        }
+    };
+    Some(SourceStatus {
+        id: SourceId::Mail,
+        label: "Poczta".to_string(),
         state,
     })
 }
@@ -388,6 +430,71 @@ mod tests {
         };
         assert_eq!(github_status(&one).unwrap().state, expected);
         assert_eq!(github_status(&other_kind).unwrap().state, expected);
+    }
+
+    #[test]
+    fn mail_status_maps_the_last_pass_to_a_source() {
+        use crate::mail::engine::{MailboxStatus, RuleError, RuleList};
+        let mailbox = |error: Option<&'static str>| MailboxStatus {
+            key: "anna@example.test@mail.example.test".to_string(),
+            last_run_at: 1,
+            trashed: 0,
+            moved: 0,
+            rule_errors: vec![RuleError {
+                list: RuleList::MoveRules,
+                index: 0,
+                kind: "FolderMissing",
+            }],
+            error,
+        };
+        let ran = |mailboxes: Vec<MailboxStatus>| MailStatus {
+            block_fingerprint: Some("invented".to_string()),
+            mailboxes,
+            ..MailStatus::default()
+        };
+        // Before and during the first pass the source is absent.
+        assert_eq!(mail_status(&MailStatus::default()), None);
+        let first = MailStatus {
+            running: true,
+            ..MailStatus::default()
+        };
+        assert_eq!(mail_status(&first), None);
+
+        // No enabled mailbox.
+        let s = mail_status(&ran(Vec::new())).unwrap();
+        assert_eq!(s.id, SourceId::Mail);
+        assert_eq!(s.label, "Poczta");
+        assert_eq!(s.state, SourceState::NotConfigured);
+
+        // Rule errors alone are fine.
+        let s = mail_status(&ran(vec![mailbox(None)])).unwrap();
+        assert_eq!(s.state, SourceState::Ok);
+
+        let s = mail_status(&ran(vec![
+            mailbox(None),
+            mailbox(Some("Auth")),
+            mailbox(Some("Tls")),
+        ]))
+        .unwrap();
+        assert_eq!(
+            s.state,
+            SourceState::Error {
+                kind: "Auth".to_string(),
+                message: "Skrzynki z błędem: 2 z 3 (odmowa logowania).".to_string(),
+            }
+        );
+
+        for error in [RunError::SettingsInvalid, RunError::ThreadDown] {
+            let s = mail_status(&MailStatus {
+                error: Some(error),
+                ..MailStatus::default()
+            })
+            .unwrap();
+            assert!(
+                matches!(&s.state, SourceState::Error { kind, .. } if kind == error.kind()),
+                "{s:?}"
+            );
+        }
     }
 
     #[test]

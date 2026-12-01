@@ -371,11 +371,11 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [x] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials`
-- [x] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap`
-- [x] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::`
-- [x] 2.4 `cargo audit` passes with the new crates
-- [x] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials` — 7f39b18
+- [x] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap` — 7f39b18
+- [x] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::` — 7f39b18
+- [x] 2.4 `cargo audit` passes with the new crates — 7f39b18
+- [x] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — 7f39b18
 
 #### Manual
 
@@ -386,11 +386,11 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [ ] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine`
-- [ ] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time`
-- [ ] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store`
-- [ ] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health`
-- [ ] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine`
+- [x] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time`
+- [x] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store`
+- [x] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health`
+- [x] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
 
 #### Manual
 

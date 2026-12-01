@@ -1,7 +1,8 @@
-//! What "Poczta" asks for before any run: storing and clearing a mailbox's
-//! password, whether one is stored, and the server's folders. The values are
-//! the view's draft, so a mailbox can be set up before its first save. No
-//! command returns a password.
+//! What "Poczta" asks for: storing and clearing a mailbox's password, whether
+//! one is stored, the server's folders, a run now and the status of the runs.
+//! The password and folder values are the view's draft, so a mailbox can be
+//! set up before its first save; a run uses the saved block. No command
+//! returns a password.
 
 use std::fmt;
 use std::path::Path;
@@ -10,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::MailError;
 use super::credentials::{CredentialStore, Secret, WindowsCredentials, credential_key};
+use super::engine::{MailState, MailStatus};
 use super::imap::{Folder, MailSession};
 use crate::blocking;
 use crate::settings::{is_host, is_name};
@@ -181,6 +183,24 @@ pub async fn list_mail_folders(
         )
     })
     .await
+}
+
+/// Asks for a pass over the saved mailboxes and returns at once.
+#[tauri::command]
+pub async fn run_mail_now() -> Result<(), MailError> {
+    if super::engine::wake() {
+        Ok(())
+    } else {
+        log::warn!("mail: waking the thread failed");
+        Err(MailError::Internal)
+    }
+}
+
+/// Async so it never runs on the main thread; it returns `Result` because
+/// async commands that borrow `State` must.
+#[tauri::command]
+pub async fn mail_status(state: tauri::State<'_, MailState>) -> Result<MailStatus, MailError> {
+    Ok(state.snapshot())
 }
 
 #[cfg(test)]

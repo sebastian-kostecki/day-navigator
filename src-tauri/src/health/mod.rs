@@ -11,7 +11,7 @@ use crate::settings::NoticeSettings;
 use crate::store::BackupSummary;
 
 pub use probe::{
-    breaks_status, github_status, gitlab_status, probe, reminders_status, store_probe,
+    breaks_status, github_status, gitlab_status, mail_status, probe, reminders_status, store_probe,
     store_status, unresolved_config_dir,
 };
 
@@ -38,6 +38,8 @@ pub enum SourceId {
     Autostart,
     /// The `breaks` block of `settings.json` ("Przerwy").
     Breaks,
+    /// The last run of the mailbox rules ("Poczta").
+    Mail,
 }
 
 impl SourceId {
@@ -50,6 +52,7 @@ impl SourceId {
             SourceId::Reminders => "reminders".to_string(),
             SourceId::Autostart => "autostart".to_string(),
             SourceId::Breaks => "breaks".to_string(),
+            SourceId::Mail => "mail".to_string(),
         }
     }
 }
@@ -218,17 +221,25 @@ pub(crate) fn short_reason(kind: &str) -> &'static str {
         "Truncated" => "lista niepełna",
         "RepoFailed" => "błąd repozytorium",
         "AutostartFailed" => "nie udało się ustawić autostartu",
+        "InvalidAccount" => "nieprawidłowe dane skrzynki",
+        "NoPassword" => "brak hasła",
+        "CredentialStore" => "błąd Menedżera poświadczeń",
+        "Unreachable" => "serwer pocztowy nieosiągalny",
+        "Tls" => "błąd bezpiecznego połączenia",
+        "Auth" => "odmowa logowania",
+        "NoMoveSupport" => "serwer nie obsługuje przenoszenia",
+        "Protocol" => "nieoczekiwana odpowiedź serwera",
         _ => "błąd źródła",
     }
 }
 
-/// The transitions the toast may mention. With `sourceProblems` off, the GitLab
-/// and GitHub ones are left out; the app's own sources always stay.
+/// The transitions the toast may mention. With `sourceProblems` off, the GitLab,
+/// GitHub and mail ones are left out; the app's own sources always stay.
 pub fn filter_transitions(transitions: &[Transition], notices: NoticeSettings) -> Vec<Transition> {
     transitions
         .iter()
         .filter(|t| match t.id {
-            SourceId::Gitlab | SourceId::Github => notices.source_problems,
+            SourceId::Gitlab | SourceId::Github | SourceId::Mail => notices.source_problems,
             SourceId::Settings
             | SourceId::AppData
             | SourceId::Reminders
@@ -447,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn source_problems_off_drops_only_the_gitlab_and_github_transitions() {
+    fn source_problems_off_drops_only_the_external_source_transitions() {
         let off = NoticeSettings {
             source_problems: false,
             ..NoticeSettings::default()
@@ -460,6 +471,7 @@ mod tests {
             (SourceId::Reminders, true),
             (SourceId::Autostart, true),
             (SourceId::Breaks, true),
+            (SourceId::Mail, false),
         ] {
             let one = [failed(id)];
             let want = if stays { one.to_vec() } else { Vec::new() };
@@ -480,13 +492,18 @@ mod tests {
             failed(SourceId::Gitlab),
             failed(SourceId::AppData),
             failed(SourceId::Github),
+            failed(SourceId::Mail),
         ];
         assert_eq!(
             filter_transitions(&batch, off),
             [failed(SourceId::Settings), failed(SourceId::AppData)]
         );
         // Nothing left means no toast at all.
-        let remote = [failed(SourceId::Gitlab), failed(SourceId::Github)];
+        let remote = [
+            failed(SourceId::Gitlab),
+            failed(SourceId::Github),
+            failed(SourceId::Mail),
+        ];
         assert_eq!(notice_for(&filter_transitions(&remote, off)), None);
     }
 
@@ -510,6 +527,7 @@ mod tests {
         assert_eq!(SourceId::Reminders.key(), "reminders");
         assert_eq!(SourceId::Autostart.key(), "autostart");
         assert_eq!(SourceId::Breaks.key(), "breaks");
+        assert_eq!(SourceId::Mail.key(), "mail");
     }
 
     #[test]
@@ -994,6 +1012,27 @@ mod tests {
         );
         assert!(transitions(&repo_bad, &repo_bad_more).is_empty());
         assert_eq!(transitions(&repo_bad, &ok).len(), 1);
+    }
+
+    #[test]
+    fn mail_source_key_and_notice_lines() {
+        assert_eq!(serde_json::to_string(&SourceId::Mail).unwrap(), "\"mail\"");
+        let ok = vec![st(SourceId::Mail, "Poczta", SourceState::Ok)];
+        for (kind, line) in [
+            ("NoPassword", "brak hasła"),
+            ("CredentialStore", "błąd Menedżera poświadczeń"),
+            ("InvalidAccount", "nieprawidłowe dane skrzynki"),
+            ("Unreachable", "serwer pocztowy nieosiągalny"),
+            ("Tls", "błąd bezpiecznego połączenia"),
+            ("Auth", "odmowa logowania"),
+            ("NoMoveSupport", "serwer nie obsługuje przenoszenia"),
+            ("Protocol", "nieoczekiwana odpowiedź serwera"),
+            ("SettingsInvalid", "nieprawidłowe ustawienia"),
+        ] {
+            let bad = vec![err(SourceId::Mail, "Poczta", kind, "m")];
+            let n = notice_for(&transitions(&ok, &bad)).unwrap();
+            assert_eq!(n.body, format!("Poczta: {line}"));
+        }
     }
 
     #[test]

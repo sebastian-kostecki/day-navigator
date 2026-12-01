@@ -5,7 +5,8 @@
 //! days (a later day's rows stay, so a stale writer cannot touch them, and
 //! the read shows only today's). A row holds
 //! what the UI shows: the item's reference and title, the source key and
-//! label, the error kind. No URL, hostname or message text.
+//! label, the error kind. A mail run holds its counts only. No URL, hostname or
+//! message text.
 
 pub mod commands;
 pub mod error;
@@ -93,6 +94,12 @@ pub enum NewEvent {
     LongBreakDone,
     MicroBreakSkipped,
     LongBreakSkipped,
+    /// One finished mail pass: totals only.
+    MailRun {
+        trashed: u32,
+        moved: u32,
+        failed_mailboxes: u32,
+    },
 }
 
 /// One stored event as the UI gets it: `id`, `at` and the event's own fields,
@@ -138,6 +145,11 @@ pub enum EventView {
     LongBreakDone,
     MicroBreakSkipped,
     LongBreakSkipped,
+    MailRun {
+        label: String,
+        /// The run counts, as stored.
+        title: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -181,6 +193,7 @@ fn source_from_key(key: &str) -> Option<SourceId> {
         SourceId::Reminders,
         SourceId::Autostart,
         SourceId::Breaks,
+        SourceId::Mail,
     ]
     .into_iter()
     .find(|s| s.key() == key)
@@ -259,6 +272,19 @@ fn columns_of(event: &NewEvent) -> Columns {
         NewEvent::LongBreakDone => bare_columns("longBreakDone"),
         NewEvent::MicroBreakSkipped => bare_columns("microBreakSkipped"),
         NewEvent::LongBreakSkipped => bare_columns("longBreakSkipped"),
+        NewEvent::MailRun {
+            trashed,
+            moved,
+            failed_mailboxes,
+        } => Columns {
+            kind: "mail_run",
+            title: Some(format!(
+                "do kosza {trashed}, przeniesione {moved}, błędy {failed_mailboxes}"
+            )),
+            source_id: Some(SourceId::Mail.key()),
+            source_label: Some("Poczta".to_string()),
+            ..Columns::default()
+        },
     }
 }
 
@@ -405,6 +431,10 @@ fn view_of(kind: &str, c: Raw) -> Result<EventView, StoreError> {
         "longBreakDone" => EventView::LongBreakDone,
         "microBreakSkipped" => EventView::MicroBreakSkipped,
         "longBreakSkipped" => EventView::LongBreakSkipped,
+        "mail_run" => EventView::MailRun {
+            label: c.source_label.ok_or_else(damaged)?,
+            title: c.title.ok_or_else(damaged)?,
+        },
         _ => return Err(damaged()),
     })
 }

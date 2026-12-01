@@ -182,6 +182,9 @@ pub fn run() {
             let github_rx = github_refresh::manage(app);
             let wake_rx = runtime::build_tray(app)?;
             // Before `runtime::start`: the first health round reads its state.
+            // It runs nothing until a work START or "Uruchom teraz".
+            mail::start(app.handle(), settings_path.clone());
+            // Before `runtime::start`: the first health round reads its state.
             autostart::startup::start(app.handle(), settings_path.clone());
             runtime::start(app.handle(), settings_path.clone(), wake_rx);
             work_reminders::start(app.handle(), settings_path.clone());
@@ -238,6 +241,8 @@ pub fn run() {
             mail::commands::clear_mail_password,
             mail::commands::mail_password_status,
             mail::commands::list_mail_folders,
+            mail::commands::run_mail_now,
+            mail::commands::mail_status,
             backups_folder::open_backups_folder,
             issue_notes::commands::open_issue_note,
             github_refresh::github_snapshot,

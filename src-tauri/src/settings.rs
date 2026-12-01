@@ -38,7 +38,8 @@ pub use issue_notes::{
     IssueNotesInvalid, IssueNotesSettings, load_issue_notes, validate_issue_notes,
 };
 pub use mail::{
-    DEFAULT_MAIL_PORT, MailSettings, MailSettingsInvalid, Mailbox, load_mail, validate_mail,
+    DEFAULT_MAIL_PORT, MailSettings, MailSettingsInvalid, Mailbox, load_mail, load_mail_marked,
+    validate_mail,
 };
 pub(crate) use mail::{is_host, is_name};
 pub use notices::{NoticeSettings, Toast, load_notice_settings, validate_notices};

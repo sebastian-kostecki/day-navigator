@@ -1,12 +1,13 @@
 //! "Poczta": the mailbox rules and the IO behind them. `rules` and `sender` are
 //! pure; `credentials` is the only code that touches Windows Credential Manager
-//! and `imap` the only code that speaks IMAP.
+//! and `imap` the only code that speaks IMAP. `engine` runs the rules.
 //!
 //! Hosts, usernames, folder names, addresses and passwords never reach a log or
 //! an error.
 
 pub mod commands;
 pub mod credentials;
+pub mod engine;
 pub mod imap;
 pub mod rules;
 pub mod sender;
@@ -14,6 +15,8 @@ pub mod sender;
 use serde::Serialize;
 
 use crate::BackgroundFailed;
+
+pub use engine::{start, wake};
 
 /// Why something about a mailbox failed. Kind only: no variant carries a value,
 /// so no server text, host, username or password can travel with it.

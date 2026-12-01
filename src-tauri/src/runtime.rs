@@ -30,6 +30,7 @@ use crate::events::{self, EventError};
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
 use crate::health::{self, AppDataDetails, HealthSnapshot, Overall, SourceStatus};
+use crate::mail::engine::MailState;
 use crate::settings::{NoticeSettings, Toast, load_notice_settings};
 use crate::settings_file;
 use crate::store::{StoreError, StoreHandle};
@@ -507,14 +508,15 @@ pub(crate) fn toast(app: &AppHandle, area: &str, title: &str, body: &str) {
 }
 
 /// Settings first, then the app data store, which is reported even when
-/// `settings.json` is broken, then GitLab, GitHub, reminders, breaks and
-/// autostart.
+/// `settings.json` is broken, then GitLab, GitHub, mail, reminders, breaks
+/// and autostart.
 fn probe_round(
     settings_path: &Option<PathBuf>,
     store: &StoreHandle,
     today: NaiveDate,
     gitlab: Option<SourceStatus>,
     github: Option<SourceStatus>,
+    mail: Option<SourceStatus>,
     autostart: Option<SourceStatus>,
 ) -> (Vec<SourceStatus>, Option<AppDataDetails>) {
     let mut sources = match settings_path {
@@ -527,6 +529,8 @@ fn probe_round(
     sources.extend(gitlab);
     // Likewise for GitHub.
     sources.extend(github);
+    // Absent until the first mail pass has finished.
+    sources.extend(mail);
     // Omitted without a settings path: the Settings source reports that.
     if let Some(p) = settings_path {
         sources.push(health::reminders_status(p));
@@ -567,6 +571,7 @@ fn check_round(app: &AppHandle, settings_path: &Option<PathBuf>, baseline: &mut 
         today,
         health::gitlab_status(&app.state::<GitlabRefreshState>().snapshot()),
         health::github_status(&app.state::<GithubRefreshState>().snapshot()),
+        health::mail_status(&app.state::<MailState>().snapshot()),
         crate::autostart::startup::status(app),
     );
     // Today's work next to the probe, so a hanging read is caught by the

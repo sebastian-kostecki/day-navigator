@@ -76,7 +76,7 @@ function matchesKind(item: GitlabItem, kind: KindFilter): boolean {
   return kind === "all" || item.kind === kind;
 }
 
-type RowActions = {
+export type RowActions = {
   /** The "Do zrobienia" list, for the per-row "+" button. */
   todo: TodoPicks;
   /** Keys from `busyKey(kind, id)`. */
@@ -88,7 +88,7 @@ type RowActions = {
   openNote: (reference: string) => void;
 };
 
-type TableRow = {
+export type TableRow = {
   item: GitlabItem;
   hidden?: boolean;
   /** The time the row shows; the last update when not given. */
@@ -275,7 +275,7 @@ function GitlabRow({
   );
 }
 
-function GitlabTable({
+export function GitlabTable({
   label,
   rows,
   now,

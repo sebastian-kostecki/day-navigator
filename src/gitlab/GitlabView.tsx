@@ -76,7 +76,7 @@ function matchesKind(item: GitlabItem, kind: KindFilter): boolean {
   return kind === "all" || item.kind === kind;
 }
 
-type RowActions = {
+export type RowActions = {
   /** The "Do zrobienia" list, for the per-row "+" button. */
   todo: TodoPicks;
   /** Keys from `busyKey(kind, id)`. */
@@ -88,7 +88,7 @@ type RowActions = {
   openNote: (reference: string) => void;
 };
 
-type TableRow = {
+export type TableRow = {
   item: GitlabItem;
   hidden?: boolean;
   /** The time the row shows; the last update when not given. */
@@ -170,31 +170,35 @@ function GitlabRow({
   const labels = item.labels.map((l) => l.name).join(", ");
   return (
     <DataTableRow className={hidden ? "gitlab-row is-hidden" : "gitlab-row"}>
-      <DataTableCell>
+      <DataTableCell className="gitlab-col-type">
         <SourceChip source={item.kind === "mergeRequest" ? "mr" : "iss"} />
       </DataTableCell>
       <DataTableCell tone="faint" className="gitlab-col-nr code">
         {nr}
       </DataTableCell>
-      <DataTableCell className="gitlab-col-title">
+      <DataTableCell className="gitlab-col-title item">
         {item.kind === "issue" ? (
           <button
             type="button"
-            className="link-button gitlab-title-text"
+            className="link-button gitlab-title"
+            title={item.title}
             onClick={() => openNote(item.reference)}
           >
-            {item.title}
+            <span className="gitlab-title-text">{item.title}</span>
           </button>
         ) : url ? (
           <button
             type="button"
-            className="link-button gitlab-title-text"
+            className="link-button gitlab-title"
+            title={item.title}
             onClick={() => void openGitlabItem(url)}
           >
-            {item.title}
+            <span className="gitlab-title-text">{item.title}</span>
           </button>
         ) : (
-          <span className="gitlab-title-text">{item.title}</span>
+          <span className="gitlab-title gitlab-title-text" title={item.title}>
+            {item.title}
+          </span>
         )}
         {hidden && (
           <span className="gitlab-hidden-at code">
@@ -213,11 +217,13 @@ function GitlabRow({
         {row.reviewTag && <Flag tone="info">Do review</Flag>}
         {todoFound && <Flag tone="change">W Do zrobienia</Flag>}
       </DataTableCell>
-      <DataTableCell tone="muted" truncate className="gitlab-col-project">
+      {/* `meta` on the cell too: `.link-button`'s `font: inherit` overrides it on the button.
+          No `truncate`: it would clip the button's focus ring; the button cuts its own text. */}
+      <DataTableCell tone="muted" className="gitlab-col-project meta">
         {path ? (
           <button
             type="button"
-            className="link-button gitlab-project-btn"
+            className="link-button gitlab-project-btn meta"
             aria-pressed={selection.projects.includes(path)}
             title={path}
             aria-label={`Filtruj po projekcie: ${path}`}
@@ -275,7 +281,7 @@ function GitlabRow({
   );
 }
 
-function GitlabTable({
+export function GitlabTable({
   label,
   rows,
   now,
@@ -293,18 +299,23 @@ function GitlabTable({
   return (
     <DataTable label={label} className="gitlab-table">
       <DataTableRow head>
-        <DataTableCell header>Typ</DataTableCell>
-        <DataTableCell header tone="faint" className="gitlab-col-nr">
+        <DataTableCell header className="gitlab-col-type">
+          Typ
+        </DataTableCell>
+        {/* Line 2 has no visible headings; screen readers still get them. */}
+        <DataTableCell header tone="faint" className="gitlab-col-nr dn-sr-only">
           Nr
         </DataTableCell>
-        <DataTableCell header>Tytuł</DataTableCell>
-        <DataTableCell header tone="muted" truncate className="gitlab-col-project">
+        <DataTableCell header className="gitlab-col-title">
+          Tytuł
+        </DataTableCell>
+        <DataTableCell header tone="muted" truncate className="gitlab-col-project dn-sr-only">
           Projekt
         </DataTableCell>
-        <DataTableCell header tone="faint" truncate className="gitlab-col-labels">
+        <DataTableCell header tone="faint" truncate className="gitlab-col-labels dn-sr-only">
           Etykiety
         </DataTableCell>
-        <DataTableCell header tone="faint" className="gitlab-col-when">
+        <DataTableCell header tone="faint" className="gitlab-col-when dn-sr-only">
           {whenHeader}
         </DataTableCell>
         <DataTableCell header className="gitlab-col-actions">

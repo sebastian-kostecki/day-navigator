@@ -147,7 +147,7 @@ fn store_v18_migration_survives_a_kill() {
         assert_eq!(check, "ok", "{kill:?}");
         let old = scalar("SELECT count(*) FROM events WHERE kind = 'workStarted'");
         assert_eq!(old, OLD_ROWS, "{kill:?}: old events");
-        let new = scalar("SELECT count(*) FROM events WHERE kind = 'mail_run'");
+        let new = scalar("SELECT count(*) FROM events WHERE kind = 'mailRun'");
         assert!(
             new >= reported,
             "{kill:?}: reported {reported}, stored {new}"

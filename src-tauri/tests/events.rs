@@ -302,7 +302,7 @@ fn upgrade_to_the_break_events_keeps_rows_and_accepts_the_new_values() {
     assert_eq!(count(&store), 7);
 }
 
-/// Change `email-management`: v18 rebuilds `events` for the `mail_run` kind and
+/// Change `email-management`: v18 rebuilds `events` for the `mailRun` kind and
 /// the `mail` source. A v17 database keeps its rows and accepts both.
 #[test]
 fn store_v18_upgrade_keeps_events_and_reads_a_mail_run_back() {

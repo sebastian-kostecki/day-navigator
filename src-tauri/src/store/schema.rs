@@ -376,7 +376,7 @@ INSERT INTO events_v17 SELECT id, at, kind, item_source, item_kind, reference, t
 DROP TABLE events;
 ALTER TABLE events_v17 RENAME TO events;",
     },
-    // v18 (change `email-management`): the event log learns the `mail_run` kind
+    // v18 (change `email-management`): the event log learns the `mailRun` kind
     // (source label and a title built from run counts only) and the 'mail'
     // source key. The table is rebuilt as in v17.
     Migration {
@@ -388,7 +388,7 @@ ALTER TABLE events_v17 RENAME TO events;",
     ('assigned','ticked','removed','closedInSource',
      'workStarted','workStopped','sourceError','sourceRecovered',
      'microBreakDone','longBreakDone','microBreakSkipped','longBreakSkipped',
-     'mail_run')),
+     'mailRun')),
   item_source  TEXT    CHECK (item_source IN ('own','gitlab','github')),
   item_kind    TEXT    CHECK (item_kind IN ('issue','mergeRequest')),
   reference    TEXT,

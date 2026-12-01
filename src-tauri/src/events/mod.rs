@@ -277,7 +277,7 @@ fn columns_of(event: &NewEvent) -> Columns {
             moved,
             failed_mailboxes,
         } => Columns {
-            kind: "mail_run",
+            kind: "mailRun",
             title: Some(format!(
                 "do kosza {trashed}, przeniesione {moved}, błędy {failed_mailboxes}"
             )),
@@ -431,7 +431,7 @@ fn view_of(kind: &str, c: Raw) -> Result<EventView, StoreError> {
         "longBreakDone" => EventView::LongBreakDone,
         "microBreakSkipped" => EventView::MicroBreakSkipped,
         "longBreakSkipped" => EventView::LongBreakSkipped,
-        "mail_run" => EventView::MailRun {
+        "mailRun" => EventView::MailRun {
             label: c.source_label.ok_or_else(damaged)?,
             title: c.title.ok_or_else(damaged)?,
         },

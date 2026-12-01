@@ -213,6 +213,7 @@ The worker that runs the rules after START and on demand, its in-memory results,
 **Contract**: `start_timer` calls `mail::wake()` right after `run(...).await?` (`work_time/commands.rs:145`), next to `notify`, so a refused START (`Err(AlreadyRunning)` from `work_time::start`, `work_time/mod.rs:280-285`) never reaches it. Not in `notify`, which also runs after edits. Commands `run_mail_now()` (wakes, returns at once) and `mail_status() -> MailStatus`. `apply_saved`'s `mail` arm doesn't trigger a run (saving rules must not act on mail by itself).
 
 #### 3. Event log and migration
+> Note (impl-review F7): the stored kind is `mailRun`, not `mail_run`, to match the other kinds.
 
 **File**: `src-tauri/src/store/schema.rs`, `src-tauri/src/events/mod.rs`, `src/events/types.ts`, `src/todo/EventLogPanel.tsx`, `AGENTS.md`
 

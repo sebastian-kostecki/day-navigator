@@ -18,10 +18,13 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::MailError;
-use super::credentials::{CredentialStore, Secret, WindowsCredentials, credential_key};
-use super::imap::MailSession;
+use super::credentials::{
+    CredentialStore, STORED_THIS_RUN, Secret, WindowsCredentials, credential_key, prune_at_start,
+};
+use super::imap::{MailSession, Stopped};
 use super::rules::{self, Target};
 use crate::events::{self, EventError, NewEvent};
+use crate::settings::commands::SettingsWriteLock;
 use crate::settings::{Mailbox, load_mail_marked};
 use crate::store::{StoreError, StoreHandle};
 
@@ -96,7 +99,8 @@ impl RunError {
 }
 
 /// What "Poczta" shows about the runs. While a pass is `running`, the other
-/// fields still describe the one before.
+/// fields still describe the one before. With an `error`, the mailboxes and the
+/// fingerprint are those of the last pass that did run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailStatus {
@@ -155,19 +159,17 @@ impl MailState {
     }
 
     fn finish(&self, result: Result<Pass, RunError>) {
-        let next = match result {
-            Ok(pass) => MailStatus {
-                running: false,
-                block_fingerprint: Some(pass.fingerprint),
-                mailboxes: pass.mailboxes,
-                error: None,
-            },
-            Err(error) => MailStatus {
-                error: Some(error),
-                ..MailStatus::default()
-            },
-        };
-        *self.write() = next;
+        let mut status = self.write();
+        status.running = false;
+        match result {
+            Ok(pass) => {
+                status.block_fingerprint = Some(pass.fingerprint);
+                status.mailboxes = pass.mailboxes;
+                status.error = None;
+            }
+            // The last results stay, so the view can say when they are from.
+            Err(error) => status.error = Some(error),
+        }
     }
 
     /// The thread is gone: nothing is running and nothing will.
@@ -285,26 +287,31 @@ impl Group {
         self.rules.insert(rule_index);
     }
 
-    /// Records the outcome of the group's one command and returns how many
-    /// messages it handled. A missing folder fails only the group's rules; any
-    /// other failure stops the mailbox.
+    /// Records the outcome of the group's one move, adding the messages it
+    /// handled to `handled`, also those moved before a failure. A missing folder
+    /// fails only the group's rules; any other failure stops the mailbox.
     fn settle(
         self,
-        result: Result<(), MailError>,
+        result: Result<(), Stopped>,
         list: RuleList,
+        handled: &mut usize,
         errors: &mut Vec<RuleError>,
-    ) -> Result<usize, MailError> {
-        match result {
-            Ok(()) => Ok(self.uids.len()),
-            Err(e @ (MailError::FolderMissing | MailError::NoTrash)) => {
+    ) -> Result<(), MailError> {
+        let Err(Stopped { done, error }) = result else {
+            *handled += self.uids.len();
+            return Ok(());
+        };
+        *handled += done;
+        match error {
+            MailError::FolderMissing | MailError::NoTrash => {
                 errors.extend(self.rules.into_iter().map(|index| RuleError {
                     list,
                     index,
-                    kind: e.kind(),
+                    kind: error.kind(),
                 }));
-                Ok(0)
+                Ok(())
             }
-            Err(e) => Err(e),
+            _ => Err(error),
         }
     }
 }
@@ -339,11 +346,21 @@ fn apply_rules(
 
     if !trash.uids.is_empty() {
         let result = session.trash(&trash.uids, mailbox.trash_folder.as_deref());
-        status.trashed += trash.settle(result, RuleList::DeleteRules, &mut status.rule_errors)?;
+        trash.settle(
+            result,
+            RuleList::DeleteRules,
+            &mut status.trashed,
+            &mut status.rule_errors,
+        )?;
     }
     for (folder, group) in moves {
         let result = session.move_to(&group.uids, &folder);
-        status.moved += group.settle(result, RuleList::MoveRules, &mut status.rule_errors)?;
+        group.settle(
+            result,
+            RuleList::MoveRules,
+            &mut status.moved,
+            &mut status.rule_errors,
+        )?;
     }
     Ok(())
 }
@@ -399,9 +416,20 @@ fn round(app: &AppHandle, settings_path: Option<&Path>) -> Result<Pass, RunError
     result
 }
 
-/// Manages the status and starts the `mail` thread, which does nothing until
-/// the first [`wake`]. `settings_path` is `None` when the app config dir cannot
-/// be resolved.
+/// Once per app start: forgets the passwords no saved mailbox uses. A failure is
+/// logged and nothing else.
+fn forget_unused_passwords(app: &AppHandle, settings_path: &Path) {
+    // No save may change the block between reading it and deleting.
+    let lock = app.state::<SettingsWriteLock>();
+    let _no_saves = lock.hold();
+    if let Err(e) = prune_at_start(&WindowsCredentials, settings_path, &STORED_THIS_RUN) {
+        log::warn!("mail: removing old passwords failed ({})", e.kind());
+    }
+}
+
+/// Manages the status and starts the `mail` thread, which forgets unused
+/// passwords and then does nothing until the first [`wake`]. `settings_path` is
+/// `None` when the app config dir cannot be resolved.
 pub fn start(app: &AppHandle, settings_path: Option<PathBuf>) {
     app.manage(MailState::default());
     let (wake, wake_rx) = mpsc::channel();
@@ -413,6 +441,9 @@ pub fn start(app: &AppHandle, settings_path: Option<PathBuf>) {
     let spawned = std::thread::Builder::new()
         .name("mail".into())
         .spawn(move || {
+            if let Some(path) = settings_path.as_deref() {
+                forget_unused_passwords(&handle, path);
+            }
             run_loop(
                 &handle.state::<MailState>(),
                 wake_rx,
@@ -458,6 +489,8 @@ mod tests {
         login: Option<MailError>,
         fetch: Option<MailError>,
         trash: Option<MailError>,
+        /// How many messages a failing trash or move handled first.
+        done: usize,
         /// The folder whose move fails.
         failing_folder: Option<(&'static str, MailError)>,
     }
@@ -498,15 +531,19 @@ mod tests {
                 .collect())
         }
 
-        fn trash(&mut self, uids: &[u32], folder: Option<&str>) -> Result<(), MailError> {
+        fn trash(&mut self, uids: &[u32], folder: Option<&str>) -> Result<(), Stopped> {
             self.call(format!("TRASH {uids:?} {folder:?}"));
-            self.server.trash.map_or(Ok(()), Err)
+            let done = self.server.done;
+            self.server
+                .trash
+                .map_or(Ok(()), |error| Err(Stopped { done, error }))
         }
 
-        fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), MailError> {
+        fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), Stopped> {
             self.call(format!("MOVE {uids:?} {folder}"));
+            let done = self.server.done;
             match self.server.failing_folder {
-                Some((name, e)) if name == folder => Err(e),
+                Some((name, error)) if name == folder => Err(Stopped { done, error }),
                 _ => Ok(()),
             }
         }
@@ -675,6 +712,60 @@ mod tests {
             assert!(!calls.iter().any(|c| c.contains("MOVE")), "{calls:?}");
             assert!(calls.last().unwrap().ends_with("LOGOUT"));
         }
+    }
+
+    #[test]
+    fn what_was_moved_before_a_failure_is_counted() {
+        // Trash fails half way: the mailbox stops, one message counted.
+        let server = Server {
+            trash: Some(MailError::Unreachable),
+            done: 1,
+            ..inbox()
+        };
+        let (statuses, _) = run(&[mailbox(FIRST)], &passwords(&[FIRST]), &[(FIRST, server)]);
+        assert_eq!((statuses[0].trashed, statuses[0].moved), (1, 0));
+        assert_eq!(statuses[0].error, Some("Unreachable"));
+
+        // The second folder fails after one message: the first folder's two and
+        // that one are counted, with the mailbox failing or only the rule.
+        for (error, mailbox_error) in [
+            (MailError::Protocol, Some("Protocol")),
+            (MailError::FolderMissing, None),
+        ] {
+            let server = Server {
+                failing_folder: Some(("Foldery/Nowiny", error)),
+                done: 1,
+                ..inbox()
+            };
+            let (statuses, _) = run(&[mailbox(FIRST)], &passwords(&[FIRST]), &[(FIRST, server)]);
+            assert_eq!((statuses[0].trashed, statuses[0].moved), (2, 3));
+            assert_eq!(statuses[0].error, mailbox_error);
+        }
+    }
+
+    #[test]
+    fn a_pass_that_cannot_run_keeps_the_last_results() {
+        let state = MailState::default();
+        let (statuses, _) = run(&[mailbox(FIRST)], &passwords(&[FIRST]), &[(FIRST, inbox())]);
+        state.finish(Ok(Pass {
+            fingerprint: "invented".to_string(),
+            mailboxes: statuses.clone(),
+        }));
+        state.begin();
+        state.finish(Err(RunError::SettingsInvalid));
+        assert_eq!(
+            state.snapshot(),
+            MailStatus {
+                running: false,
+                block_fingerprint: Some("invented".to_string()),
+                mailboxes: statuses,
+                error: Some(RunError::SettingsInvalid),
+            }
+        );
+        // The next pass that runs clears the error.
+        state.finish(empty_pass());
+        assert_eq!(state.snapshot().error, None);
+        assert!(state.snapshot().mailboxes.is_empty());
     }
 
     #[test]

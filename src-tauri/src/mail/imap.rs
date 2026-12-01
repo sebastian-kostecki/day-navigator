@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use ::imap::error::Error as ImapCrateError;
 use chrono::{DateTime, Utc};
-use imap_proto::{Capability, NameAttribute, ResponseCode};
+use imap_proto::{Capability, MailboxDatum, NameAttribute, Response, ResponseCode};
 use native_tls::{HandshakeError, TlsConnector};
 use serde::Serialize;
 
@@ -28,10 +28,12 @@ use super::sender::sender_address;
 
 /// For connecting and for every single read and write.
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// UIDs per command, which keeps each command line short.
-const UIDS_PER_COMMAND: usize = 500;
+/// UIDs per command: each command finishes well within [`TIMEOUT`], and a
+/// failure loses track of one such chunk at most.
+const UIDS_PER_COMMAND: usize = 100;
 const INBOX: &str = "INBOX";
-const FETCH_QUERY: &str = "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])";
+const SELECT_INBOX: &str = "SELECT \"INBOX\"";
+const FETCH_QUERY: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])";
 const SEEN: &str = "\\Seen";
 const DELETED: &str = "\\Deleted";
 
@@ -51,16 +53,32 @@ impl fmt::Debug for Folder {
     }
 }
 
+/// A move that did not finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stopped {
+    /// The messages already moved when it failed.
+    pub done: usize,
+    pub error: MailError,
+}
+
+/// A failure before the first message moved.
+impl From<MailError> for Stopped {
+    fn from(error: MailError) -> Self {
+        Stopped { done: 0, error }
+    }
+}
+
 /// One logged-in mailbox.
 pub trait MailSession {
     fn folders(&mut self) -> Result<Vec<Folder>, MailError>;
-    /// Sender and date of every INBOX message. Nothing is marked as read.
+    /// Sender and date of every INBOX message not flagged `\Deleted`. Nothing
+    /// is marked as read.
     fn fetch_inbox(&mut self) -> Result<Vec<FetchedMessage>, MailError>;
     /// Marks the INBOX messages as read and moves them to `trash_folder`, or to
     /// the server's own Trash when it is `None`.
-    fn trash(&mut self, uids: &[u32], trash_folder: Option<&str>) -> Result<(), MailError>;
+    fn trash(&mut self, uids: &[u32], trash_folder: Option<&str>) -> Result<(), Stopped>;
     /// Moves the INBOX messages to `folder`.
-    fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), MailError>;
+    fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), Stopped>;
     fn logout(self) -> Result<(), MailError>;
 }
 
@@ -163,6 +181,8 @@ struct WireMessage {
     /// The `From` header block.
     header: Vec<u8>,
     internal_date: DateTime<Utc>,
+    /// Flagged `\Deleted`: on its way out already.
+    deleted: bool,
 }
 
 /// The IMAP commands a session may send, one method each. There is none that
@@ -244,30 +264,44 @@ impl<W: Wire> ImapSession<W> {
         uids: &[u32],
         destination: Destination<'_>,
         mark_seen: bool,
-    ) -> Result<(), MailError> {
+    ) -> Result<(), Stopped> {
         if uids.is_empty() {
             return Ok(());
         }
         let folder = self.resolve(destination)?;
         let extensions = self.wire.extensions()?;
         if !extensions.moves && !extensions.uid_plus {
-            return Err(MailError::NoMoveSupport);
+            return Err(MailError::NoMoveSupport.into());
         }
         self.selected()?;
-        for set in uid_sets(uids) {
-            if mark_seen {
-                self.wire.add_flag(&set, SEEN)?;
-            }
-            if extensions.moves {
-                self.wire.uid_move(&set, &folder)?;
-            } else {
-                // A failed copy stops here, so nothing is flagged or removed.
-                self.wire.uid_copy(&set, &folder)?;
-                self.wire.add_flag(&set, DELETED)?;
-                self.wire.uid_expunge(&set)?;
-            }
+        let mut done = 0;
+        for (set, count) in uid_sets(uids) {
+            self.relocate_set(&set, &folder, extensions.moves, mark_seen)
+                .map_err(|error| Stopped { done, error })?;
+            done += count;
         }
         Ok(())
+    }
+
+    /// One command's worth of [`ImapSession::relocate`].
+    fn relocate_set(
+        &mut self,
+        set: &str,
+        folder: &str,
+        moves: bool,
+        mark_seen: bool,
+    ) -> Result<(), MailError> {
+        if mark_seen {
+            self.wire.add_flag(set, SEEN)?;
+        }
+        if moves {
+            self.wire.uid_move(set, folder)
+        } else {
+            // A failed copy stops here, so nothing is flagged or removed.
+            self.wire.uid_copy(set, folder)?;
+            self.wire.add_flag(set, DELETED)?;
+            self.wire.uid_expunge(set)
+        }
     }
 }
 
@@ -292,6 +326,7 @@ impl<W: Wire> MailSession for ImapSession<W> {
             .wire
             .fetch_all()?
             .into_iter()
+            .filter(|message| !message.deleted)
             .map(|message| FetchedMessage {
                 uid: message.uid,
                 from: sender_address(&message.header),
@@ -300,12 +335,12 @@ impl<W: Wire> MailSession for ImapSession<W> {
             .collect())
     }
 
-    fn trash(&mut self, uids: &[u32], trash_folder: Option<&str>) -> Result<(), MailError> {
+    fn trash(&mut self, uids: &[u32], trash_folder: Option<&str>) -> Result<(), Stopped> {
         let destination = trash_folder.map_or(Destination::ServerTrash, Destination::Named);
         self.relocate(uids, destination, true)
     }
 
-    fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), MailError> {
+    fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), Stopped> {
         self.relocate(uids, Destination::Named(folder), false)
     }
 
@@ -314,8 +349,9 @@ impl<W: Wire> MailSession for ImapSession<W> {
     }
 }
 
-/// `uids` as IMAP sequence sets such as `1:3,7`, a limited number per set.
-fn uid_sets(uids: &[u32]) -> Vec<String> {
+/// `uids` as IMAP sequence sets such as `1:3,7`, a limited number per set, each
+/// with how many messages it names.
+fn uid_sets(uids: &[u32]) -> Vec<(String, usize)> {
     let mut sorted = uids.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
@@ -329,7 +365,7 @@ fn uid_sets(uids: &[u32]) -> Vec<String> {
                     _ => ranges.push((uid, uid)),
                 }
             }
-            ranges
+            let set = ranges
                 .iter()
                 .map(|&(start, end)| {
                     if start == end {
@@ -339,9 +375,27 @@ fn uid_sets(uids: &[u32]) -> Vec<String> {
                     }
                 })
                 .collect::<Vec<_>>()
-                .join(",")
+                .join(",");
+            (set, chunk.len())
         })
         .collect()
+}
+
+/// The message count in the untagged answers to SELECT. An untagged `NO` or
+/// `BAD` is a warning (RFC 3501, for example `* NO [ALERT]`) and is skipped like
+/// everything but `EXISTS`; the `imap` crate's own `select` panics on one. A
+/// tagged refusal never gets here.
+fn exists(mut lines: &[u8]) -> Result<u32, MailError> {
+    let mut count = 0;
+    while !lines.is_empty() {
+        let (rest, response) =
+            imap_proto::parser::parse_response(lines).map_err(|_| MailError::Protocol)?;
+        if let Response::MailboxData(MailboxDatum::Exists(n)) = response {
+            count = n;
+        }
+        lines = rest;
+    }
+    Ok(count)
 }
 
 /// A folder name as people read it; a name that is not valid modified UTF-7 is
@@ -449,7 +503,8 @@ impl<T: Read + Write> Connection<T> {
             client
                 .login(username, secret.expose())
                 .map_err(|(error, _)| match error {
-                    ImapCrateError::No(_) => MailError::Auth,
+                    // Some servers answer `BAD` to a password they cannot read.
+                    ImapCrateError::No(_) | ImapCrateError::Bad(_) => MailError::Auth,
                     other => failure(other),
                 })?;
         Ok(Connection { session })
@@ -491,10 +546,11 @@ impl<T: Read + Write> Wire for Connection<T> {
     }
 
     fn select_inbox(&mut self) -> Result<u32, MailError> {
-        self.session
-            .select(INBOX)
-            .map(|mailbox| mailbox.exists)
-            .map_err(failure)
+        let answers = self
+            .session
+            .run_command_and_read_response(SELECT_INBOX)
+            .map_err(failure)?;
+        exists(&answers)
     }
 
     fn fetch_all(&mut self) -> Result<Vec<WireMessage>, MailError> {
@@ -513,6 +569,7 @@ impl<T: Read + Write> Wire for Connection<T> {
                 uid,
                 header: header.to_vec(),
                 internal_date: date.with_timezone(&Utc),
+                deleted: fetch.flags().contains(&::imap::types::Flag::Deleted),
             });
         }
         Ok(messages)
@@ -565,6 +622,8 @@ mod tests {
         /// The call that fails, by its start.
         failing: Option<(&'static str, MailError)>,
         messages: u32,
+        /// The one fetched message is flagged `\Deleted`.
+        deleted: bool,
     }
 
     impl FakeWire {
@@ -603,6 +662,7 @@ mod tests {
                 uid: 4,
                 header: b"From: Anna <anna@example.test>\r\n\r\n".to_vec(),
                 internal_date: Utc.with_ymd_and_hms(2026, 11, 1, 8, 0, 0).unwrap(),
+                deleted: self.deleted,
             }])
         }
 
@@ -723,9 +783,58 @@ mod tests {
         let (mut session, calls) = session(fake);
         assert_eq!(
             session.move_to(&[9], "Foldery/Testy"),
-            Err(MailError::FolderMissing)
+            Err(MailError::FolderMissing.into())
         );
         assert_eq!(changes(&calls), ["COPY 9 Foldery/Testy"]);
+    }
+
+    #[test]
+    fn a_failure_reports_the_chunks_already_moved() {
+        let uids: Vec<u32> = (1..=250).collect();
+        for (moves, failing) in [
+            (true, "MOVE 201"),
+            (false, "COPY 201"),
+            (false, "EXPUNGE 201"),
+        ] {
+            let mut fake = wire(moves, true);
+            fake.failing = Some((failing, MailError::Unreachable));
+            let (mut session, _) = session(fake);
+            assert_eq!(
+                session.move_to(&uids, "Foldery/Testy"),
+                Err(Stopped {
+                    done: 200,
+                    error: MailError::Unreachable
+                }),
+                "{failing}"
+            );
+        }
+        // Flagging the second chunk as read fails: only the first moved.
+        let mut fake = wire(true, true);
+        fake.failing = Some(("STORE 101:200", MailError::Protocol));
+        let (mut session, calls) = session(fake);
+        assert_eq!(
+            session.trash(&uids, None),
+            Err(Stopped {
+                done: 100,
+                error: MailError::Protocol
+            })
+        );
+        assert_eq!(
+            changes(&calls),
+            [
+                r"STORE 1:100 \Seen",
+                "MOVE 1:100 Kosz",
+                r"STORE 101:200 \Seen"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_message_flagged_deleted_is_not_fetched_for_planning() {
+        let mut fake = wire(true, true);
+        fake.deleted = true;
+        let (mut session, _) = session(fake);
+        assert!(session.fetch_inbox().unwrap().is_empty());
     }
 
     #[test]
@@ -733,9 +842,12 @@ mod tests {
         let (mut session, calls) = session(wire(false, false));
         assert_eq!(
             session.move_to(&[1], "Foldery/Testy"),
-            Err(MailError::NoMoveSupport)
+            Err(MailError::NoMoveSupport.into())
         );
-        assert_eq!(session.trash(&[1], None), Err(MailError::NoMoveSupport));
+        assert_eq!(
+            session.trash(&[1], None),
+            Err(MailError::NoMoveSupport.into())
+        );
         assert!(changes(&calls).is_empty());
     }
 
@@ -751,12 +863,12 @@ mod tests {
         ] {
             assert_eq!(
                 session.move_to(&[1], name),
-                Err(MailError::FolderMissing),
+                Err(MailError::FolderMissing.into()),
                 "{name:?}"
             );
             assert_eq!(
                 session.trash(&[1], Some(name)),
-                Err(MailError::FolderMissing),
+                Err(MailError::FolderMissing.into()),
                 "{name:?}"
             );
         }
@@ -768,7 +880,7 @@ mod tests {
         let mut fake = wire(true, true);
         fake.folders.retain(|f| !f.is_trash);
         let (mut session, calls) = session(fake);
-        assert_eq!(session.trash(&[1], None), Err(MailError::NoTrash));
+        assert_eq!(session.trash(&[1], None), Err(MailError::NoTrash.into()));
         assert!(changes(&calls).is_empty());
         session.move_to(&[1], "Foldery/Testy").unwrap();
         assert_eq!(changes(&calls), ["MOVE 1 Foldery/Testy"]);
@@ -835,13 +947,17 @@ mod tests {
 
     #[test]
     fn many_uids_are_split_into_bounded_sets() {
-        assert_eq!(uid_sets(&[5, 1, 2, 2, 9, 10]), ["1:2,5,9:10"]);
+        let set = |text: &str, count| (text.to_string(), count);
+        assert_eq!(uid_sets(&[5, 1, 2, 2, 9, 10]), [set("1:2,5,9:10", 5)]);
         assert_eq!(
             uid_sets(&[u32::MAX - 1, u32::MAX]),
-            [format!("{}:{}", u32::MAX - 1, u32::MAX)]
+            [set(&format!("{}:{}", u32::MAX - 1, u32::MAX), 2)]
         );
-        let many: Vec<u32> = (1..=1001).collect();
-        assert_eq!(uid_sets(&many), ["1:500", "501:1000", "1001"]);
+        let many: Vec<u32> = (1..=201).collect();
+        assert_eq!(
+            uid_sets(&many),
+            [set("1:100", 100), set("101:200", 100), set("201", 1)]
+        );
     }
 
     #[test]
@@ -973,7 +1089,7 @@ mod tests {
                 r#"a2 LIST "" *"#,
                 "a3 CAPABILITY",
                 r#"a4 SELECT "INBOX""#,
-                "a5 UID FETCH 1:* (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])",
+                "a5 UID FETCH 1:* (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])",
                 r"a6 UID STORE 41 +FLAGS (\Seen)",
                 r#"a7 UID COPY 41 "Foldery/A \"B\" \\C""#,
                 r"a8 UID STORE 41 +FLAGS (\Deleted)",
@@ -981,6 +1097,66 @@ mod tests {
                 "a10 LOGOUT",
             ]
         );
+    }
+
+    #[test]
+    fn untagged_warnings_in_the_select_answer_are_skipped() {
+        let (connection, sent) = scripted(
+            "anna",
+            "secret",
+            "a1 OK in\r\n",
+            &[
+                "* NO [ALERT] x\r\n* 7 EXISTS\r\n* BAD x\r\n* NO x\r\n* 0 RECENT\r\n\
+                 a2 OK [READ-WRITE] done\r\n",
+                "* NO [ALERT] x\r\na3 NO x\r\n",
+                "* NO [ALERT] x\r\na4 BAD x\r\n",
+            ],
+        );
+        let mut connection = connection.unwrap();
+        assert_eq!(connection.select_inbox(), Ok(7));
+        // A tagged refusal is still a failure.
+        assert_eq!(connection.select_inbox(), Err(MailError::Protocol));
+        assert_eq!(connection.select_inbox(), Err(MailError::Protocol));
+        assert_eq!(lines(&sent)[1], r#"a2 SELECT "INBOX""#);
+    }
+
+    #[test]
+    fn the_fetch_reads_the_deleted_flag() {
+        let header = "From: anna@example.test\r\n\r\n";
+        let fetched = |n: u32, flags: &str| {
+            format!(
+                "* {n} FETCH (UID {n} FLAGS ({flags}) INTERNALDATE \" 1-Nov-2026 10:00:00 +0100\" \
+                 BODY[HEADER.FIELDS (FROM)] {{{}}}\r\n{header})\r\n",
+                header.len()
+            )
+        };
+        let reply = format!(
+            "{}{}a3 OK done\r\n",
+            fetched(1, "\\Seen"),
+            fetched(2, "\\Seen \\Deleted")
+        );
+        let (connection, _) = scripted(
+            "anna",
+            "secret",
+            "a1 OK in\r\n",
+            &["* 2 EXISTS\r\na2 OK done\r\n", &reply],
+        );
+        let mut session = ImapSession::new(connection.unwrap());
+        let uids: Vec<u32> = session
+            .fetch_inbox()
+            .unwrap()
+            .iter()
+            .map(|m| m.uid)
+            .collect();
+        assert_eq!(uids, [1]);
+    }
+
+    #[test]
+    fn a_bad_answer_to_login_is_a_refused_login() {
+        for reply in ["a1 NO x\r\n", "a1 BAD x\r\n"] {
+            let (connection, _) = scripted("anna", "zażółć", reply, &[]);
+            assert_eq!(connection.err(), Some(MailError::Auth), "{reply}");
+        }
     }
 
     #[test]

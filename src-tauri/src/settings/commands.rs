@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -40,6 +40,14 @@ struct SettingsChanged {
 /// read-modify-write.
 #[derive(Default)]
 pub struct SettingsWriteLock(Mutex<()>);
+
+impl SettingsWriteLock {
+    /// Keeps saves out until the guard is dropped.
+    pub(crate) fn hold(&self) -> MutexGuard<'_, ()> {
+        // The lock guards no data, so a poisoned one is still good.
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,8 +193,7 @@ pub fn save_section(
     lock: &SettingsWriteLock,
     request: &SaveRequest,
 ) -> Result<SaveResult, SaveSettingsError> {
-    // The lock guards no data, so a poisoned one is still good.
-    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let _guard = lock.hold();
     let mut document = Document::read(path)?;
     // The folder is never created here.
     if !document.exists && !path.parent().is_some_and(Path::is_dir) {

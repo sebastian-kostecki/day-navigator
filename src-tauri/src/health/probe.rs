@@ -8,6 +8,7 @@ use chrono::NaiveDate;
 use super::{AppDataDetails, SourceId, SourceState, SourceStatus, short_reason};
 use crate::github::{GithubSnapshot, GithubState};
 use crate::gitlab::{GitlabSnapshot, GitlabState};
+use crate::mail::MailError;
 use crate::mail::engine::{MailStatus, RunError};
 use crate::settings::{SettingsError, check_settings, load_break_settings, load_reminder_settings};
 use crate::store::{StoreError, StoreHandle};
@@ -135,8 +136,9 @@ pub fn github_status(snapshot: &GithubSnapshot) -> Option<SourceStatus> {
 }
 
 /// The "Poczta" source derived from the last mail pass. `None` until one has
-/// finished. Rule errors alone are no source error; otherwise the first failing
-/// mailbox gives the kind. Messages never name a mailbox.
+/// finished. Rule errors alone are no source error. Unreachable servers alone
+/// are the calm "unavailable", as for GitLab and GitHub; otherwise the first
+/// other failing mailbox gives the kind. Messages never name a mailbox.
 pub fn mail_status(status: &MailStatus) -> Option<SourceStatus> {
     let state = match status.error {
         Some(error) => SourceState::Error {
@@ -153,16 +155,23 @@ pub fn mail_status(status: &MailStatus) -> Option<SourceStatus> {
         None if status.block_fingerprint.is_none() => return None,
         None if status.mailboxes.is_empty() => SourceState::NotConfigured,
         None => {
-            let mut failed = status.mailboxes.iter().filter_map(|m| m.error);
-            match failed.next() {
-                None => SourceState::Ok,
+            let failed: Vec<&str> = status.mailboxes.iter().filter_map(|m| m.error).collect();
+            let total = status.mailboxes.len();
+            let unreachable = MailError::Unreachable.kind();
+            match failed.iter().find(|&&kind| kind != unreachable) {
                 Some(kind) => SourceState::Error {
                     kind: kind.to_string(),
                     message: format!(
-                        "Skrzynki z błędem: {} z {} ({}).",
-                        1 + failed.count(),
-                        status.mailboxes.len(),
+                        "Skrzynki z błędem: {} z {total} ({}).",
+                        failed.len(),
                         short_reason(kind)
+                    ),
+                },
+                None if failed.is_empty() => SourceState::Ok,
+                None => SourceState::Unavailable {
+                    message: format!(
+                        "Skrzynki z nieosiągalnym serwerem: {} z {total}.",
+                        failed.len()
                     ),
                 },
             }
@@ -483,6 +492,34 @@ mod tests {
                 message: "Skrzynki z błędem: 2 z 3 (odmowa logowania).".to_string(),
             }
         );
+
+        // Only unreachable servers: calm.
+        let s = mail_status(&ran(vec![mailbox(None), mailbox(Some("Unreachable"))])).unwrap();
+        assert_eq!(
+            s.state,
+            SourceState::Unavailable {
+                message: "Skrzynki z nieosiągalnym serwerem: 1 z 2.".to_string(),
+            }
+        );
+
+        // Any other error wins, wherever it stands; a bad certificate is one.
+        for (kind, reason) in [
+            ("Tls", "błąd bezpiecznego połączenia"),
+            ("Auth", "odmowa logowania"),
+        ] {
+            let s = mail_status(&ran(vec![
+                mailbox(Some("Unreachable")),
+                mailbox(Some(kind)),
+            ]))
+            .unwrap();
+            assert_eq!(
+                s.state,
+                SourceState::Error {
+                    kind: kind.to_string(),
+                    message: format!("Skrzynki z błędem: 2 z 2 ({reason})."),
+                }
+            );
+        }
 
         for error in [RunError::SettingsInvalid, RunError::ThreadDown] {
             let s = mail_status(&MailStatus {

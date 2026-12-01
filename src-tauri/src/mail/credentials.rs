@@ -6,15 +6,16 @@
 //! A password leaves this module only as a [`Secret`] for the IMAP login. It is
 //! never returned to the webview.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::atomic::{Ordering, compiler_fence};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::Deserialize;
 
 use super::MailError;
-use crate::settings::load_mail;
+use crate::settings::{MailSettings, load_mail, load_saved_mail};
 
 /// Every target the app owns starts with this; the rest is [`credential_key`].
 pub const TARGET_PREFIX: &str = "com.sebas.day-navigator/mail/";
@@ -90,11 +91,64 @@ pub fn prune_to_saved(store: &dyn CredentialStore, settings_path: &Path) -> Resu
     let Ok(settings) = load_mail(settings_path) else {
         return Ok(());
     };
-    let keep: Vec<String> = settings
+    prune(store, &keys_of(&settings))
+}
+
+fn keys_of(settings: &MailSettings) -> Vec<String> {
+    settings
         .mailboxes
         .iter()
         .map(|mailbox| credential_key(&mailbox.host, &mailbox.username))
-        .collect();
+        .collect()
+}
+
+/// The keys of the passwords stored since the app started: those of drafts not
+/// saved yet must outlive the start-up prune. The lock keeps storing and that
+/// prune apart.
+#[derive(Default)]
+pub struct StoredThisRun(Mutex<BTreeSet<String>>);
+
+/// The app's own, shared by `set_mail_password` and the start-up prune.
+pub static STORED_THIS_RUN: StoredThisRun = StoredThisRun::new();
+
+impl StoredThisRun {
+    pub const fn new() -> Self {
+        StoredThisRun(Mutex::new(BTreeSet::new()))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        // A set of keys cannot be left half-changed, so a poisoned one is good.
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Runs `store`, which stores the password of `key`, and remembers the key
+    /// when it succeeded.
+    pub fn storing(
+        &self,
+        key: String,
+        store: impl FnOnce() -> Result<(), MailError>,
+    ) -> Result<(), MailError> {
+        let mut stored = self.lock();
+        store()?;
+        stored.insert(key);
+        Ok(())
+    }
+}
+
+/// Once at app start: deletes the passwords left by drafts never saved. Only
+/// when `settings_path` holds a valid `mail` block; without one every password
+/// would look unused, so nothing is deleted.
+pub fn prune_at_start(
+    store: &dyn CredentialStore,
+    settings_path: &Path,
+    this_run: &StoredThisRun,
+) -> Result<(), MailError> {
+    let stored = this_run.lock();
+    let Some(settings) = load_saved_mail(settings_path) else {
+        return Ok(());
+    };
+    let mut keep = keys_of(&settings);
+    keep.extend(stored.iter().cloned());
     prune(store, &keep)
 }
 
@@ -438,6 +492,90 @@ mod tests {
             prune_to_saved(&store, &path).unwrap();
             assert_eq!(store.keys().unwrap().len(), 1, "{text}");
         }
+    }
+
+    /// A store holding a password for each of `keys`.
+    fn holding(keys: &[&str]) -> FakeCredentials {
+        let store = FakeCredentials::default();
+        for key in keys {
+            store.set(key, &secret("x")).unwrap();
+        }
+        store
+    }
+
+    const ANNA: &str = "anna@example.test@mail.example.test";
+    const GONE: &str = "jan@example.test@mail.example.test";
+
+    #[test]
+    fn at_start_a_valid_block_forgets_the_passwords_outside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        save(
+            &path,
+            vec![mailbox_form("mail.example.test", "anna@example.test")],
+        );
+        let store = holding(&[ANNA, GONE]);
+        prune_at_start(&store, &path, &StoredThisRun::new()).unwrap();
+        assert_eq!(store.keys().unwrap(), [ANNA]);
+
+        // A saved block with no mailbox is still a block.
+        for text in [
+            r#"{"version":1,"mail":{"mailboxes":[]}}"#,
+            r#"{"version":1,"mail":{}}"#,
+        ] {
+            fs::write(&path, text).unwrap();
+            let store = holding(&[ANNA]);
+            prune_at_start(&store, &path, &StoredThisRun::new()).unwrap();
+            assert!(store.keys().unwrap().is_empty(), "{text}");
+        }
+
+        assert_eq!(
+            prune_at_start(&FakeCredentials::failing(), &path, &StoredThisRun::new()),
+            Err(MailError::CredentialStore)
+        );
+    }
+
+    #[test]
+    fn at_start_without_a_usable_block_nothing_is_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let store = holding(&[ANNA, GONE]);
+        let check = |what: &str| {
+            prune_at_start(&store, &path, &StoredThisRun::new()).unwrap();
+            assert_eq!(store.keys().unwrap().len(), 2, "{what}");
+        };
+        check("no file");
+        for text in [
+            "{ not json",
+            r#"{"mail":{"mailboxes":[]}}"#,
+            r#"{"version":2,"mail":{"mailboxes":[]}}"#,
+            r#"{"version":1}"#,
+            r#"{"version":1,"mail":null}"#,
+            r#"{"version":1,"mail":"nope"}"#,
+            r#"{"version":1,"mail":{"mailboxes":[{"host":""}]}}"#,
+        ] {
+            fs::write(&path, text).unwrap();
+            check(text);
+        }
+    }
+
+    #[test]
+    fn at_start_a_password_stored_since_the_start_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"version":1,"mail":{"mailboxes":[]}}"#).unwrap();
+        let store = holding(&[GONE]);
+        let this_run = StoredThisRun::new();
+        // The draft of a new mailbox, as `set_mail_password` stores it.
+        this_run
+            .storing(ANNA.to_string(), || store.set(ANNA, &secret("a")))
+            .unwrap();
+        assert_eq!(
+            this_run.storing(GONE.to_string(), || Err(MailError::CredentialStore)),
+            Err(MailError::CredentialStore)
+        );
+        prune_at_start(&store, &path, &this_run).unwrap();
+        assert_eq!(store.keys().unwrap(), [ANNA]);
     }
 
     #[test]

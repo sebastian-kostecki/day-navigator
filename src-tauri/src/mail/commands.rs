@@ -10,7 +10,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::MailError;
-use super::credentials::{CredentialStore, Secret, WindowsCredentials, credential_key};
+use super::credentials::{
+    CredentialStore, STORED_THIS_RUN, Secret, WindowsCredentials, credential_key,
+};
 use super::engine::{MailState, MailStatus};
 use super::imap::{Folder, MailSession};
 use crate::blocking;
@@ -144,7 +146,9 @@ pub async fn set_mail_password(
     password: Secret,
 ) -> Result<(), MailError> {
     run("storing a password", move || {
-        set_password(&WindowsCredentials, &host, &username, &password)
+        STORED_THIS_RUN.storing(credential_key(&host, &username), || {
+            set_password(&WindowsCredentials, &host, &username, &password)
+        })
     })
     .await
 }
@@ -209,6 +213,7 @@ mod tests {
 
     use super::*;
     use crate::mail::credentials::FakeCredentials;
+    use crate::mail::imap::Stopped;
     use crate::mail::rules::FetchedMessage;
 
     const MARKER: &str = "leak-marker-command";
@@ -235,12 +240,12 @@ mod tests {
             Err(MailError::Internal)
         }
 
-        fn trash(&mut self, _: &[u32], _: Option<&str>) -> Result<(), MailError> {
-            Err(MailError::Internal)
+        fn trash(&mut self, _: &[u32], _: Option<&str>) -> Result<(), Stopped> {
+            Err(MailError::Internal.into())
         }
 
-        fn move_to(&mut self, _: &[u32], _: &str) -> Result<(), MailError> {
-            Err(MailError::Internal)
+        fn move_to(&mut self, _: &[u32], _: &str) -> Result<(), Stopped> {
+            Err(MailError::Internal.into())
         }
 
         fn logout(self) -> Result<(), MailError> {
@@ -289,6 +294,7 @@ mod tests {
             ("mail.example.test", "  "),
             ("a@mail.example.test", "anna"),
             ("mail.example.test/x", "anna"),
+            ("mail.example.test:993", "anna"),
             ("mail.example.test", "an\r\nna"),
         ] {
             assert_eq!(

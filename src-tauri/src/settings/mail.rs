@@ -89,24 +89,32 @@ pub fn load_mail_marked(path: &Path) -> Result<(MailSettings, String), MailSetti
         }
         Err(_) => return Err(MailSettingsInvalid),
     };
-    let bytes = bytes
-        .strip_prefix(&[0xEF, 0xBB, 0xBF][..])
-        .unwrap_or(&bytes);
-    let text = std::str::from_utf8(bytes).map_err(|_| MailSettingsInvalid)?;
-    parse_mail(text)
-}
-
-fn parse_mail(text: &str) -> Result<(MailSettings, String), MailSettingsInvalid> {
-    let value: Value = serde_json::from_str(text).map_err(|_| MailSettingsInvalid)?;
-    if value.get("version").and_then(|v| v.as_u64()) != Some(SUPPORTED_VERSION) {
-        return Err(MailSettingsInvalid);
-    }
+    let value = parse_file(&bytes)?;
     let block = value.get("mail");
     let settings = match block {
         None => MailSettings::default(),
         Some(block) => validate_mail(block).map_err(|_| MailSettingsInvalid)?,
     };
     Ok((settings, fingerprint(block)))
+}
+
+/// The whole file, if it is JSON of the supported version.
+fn parse_file(bytes: &[u8]) -> Result<Value, MailSettingsInvalid> {
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
+    let text = std::str::from_utf8(bytes).map_err(|_| MailSettingsInvalid)?;
+    let value: Value = serde_json::from_str(text).map_err(|_| MailSettingsInvalid)?;
+    if value.get("version").and_then(|v| v.as_u64()) != Some(SUPPORTED_VERSION) {
+        return Err(MailSettingsInvalid);
+    }
+    Ok(value)
+}
+
+/// The `mail` block only when the file at `path` really holds a valid one. Unlike
+/// [`load_mail`], a missing file or block is `None`, not "no mailboxes".
+pub fn load_saved_mail(path: &Path) -> Option<MailSettings> {
+    let value = parse_file(&fs::read(path).ok()?).ok()?;
+    let block = value.get("mail").filter(|block| !block.is_null())?;
+    validate_mail(block).ok()
 }
 
 /// Checks a `mail` block, reporting every bad field; `null` is no mailboxes.
@@ -300,7 +308,14 @@ fn rule_list<T>(
 fn delete_rule(value: &Value, path: &[usize], errors: &mut Vec<FieldError>) -> Option<DeleteRule> {
     let keys = ["from", "olderThanDays"];
     let map = entry_object(value, "mail.mailboxes.deleteRules", &keys, path, errors)?;
-    let from = pattern(map, "mail.mailboxes.deleteRules.from", path, errors);
+    let field = "mail.mailboxes.deleteRules.from";
+    let mut from = pattern(map, field, path, errors);
+    // Such a pattern names no sender, so it would trash the whole INBOX.
+    if from.as_deref().is_some_and(is_only_wildcards) {
+        let message = "Wzór w regule usuwania musi zawierać coś więcej niż znaki * ? @ i kropkę.";
+        errors.push(FieldError::nested(field, path, message));
+        from = None;
+    }
     let older_than_days = match present(map, "olderThanDays") {
         None => Some(None),
         Some(v) => match v.as_u64() {
@@ -363,13 +378,17 @@ fn pattern(
         .ok()
 }
 
+fn is_only_wildcards(pattern: &str) -> bool {
+    pattern.chars().all(|c| matches!(c, '*' | '?' | '@' | '.'))
+}
+
 /// A bare server name. `@` is refused too: it separates the user from the host
-/// in a mailbox's key.
+/// in a mailbox's key. So is `:`: the port has its own field.
 pub(crate) fn is_host(text: &str) -> bool {
     !text.is_empty()
         && !text
             .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '@'))
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '@' | ':'))
 }
 
 /// Not blank, and nothing that could break out of an IMAP command.
@@ -528,6 +547,7 @@ mod tests {
             ("host", json!(format!("{MARKER} x")), host),
             ("host", json!(format!("{MARKER}\n")), host),
             ("host", json!(format!("x@{MARKER}")), host),
+            ("host", json!(format!("{MARKER}:993")), host),
             ("port", json!(0), port),
             ("port", json!(65_536), port),
             ("port", json!(-1), port),
@@ -629,8 +649,9 @@ mod tests {
     fn rule_edges_are_accepted() {
         for rules in [
             json!([{"from": "a".repeat(254)}]),
-            json!([{"from": "*", "olderThanDays": 1}]),
+            json!([{"from": "*a*", "olderThanDays": 1}]),
             json!([{"from": "?@example.test", "olderThanDays": 3650}]),
+            json!([{"from": "*@*.test"}]),
             json!([{"from": "anna@example.test", "olderThanDays": null}]),
         ] {
             valid(&block(vec![with("deleteRules", rules)]));
@@ -638,6 +659,24 @@ mod tests {
         // Only INBOX itself is refused, not what lies under it.
         let rules = json!([{"from": "*", "folder": "INBOX/Testy"}]);
         valid(&block(vec![with("moveRules", rules)]));
+    }
+
+    #[test]
+    fn a_delete_pattern_of_wildcards_alone_is_refused() {
+        let message = "Wzór w regule usuwania musi zawierać coś więcej niż znaki * ? @ i kropkę.";
+        for from in ["*", "**", "?", "?*", "*@*", "*@*.*", "@", "."] {
+            for older in [Value::Null, json!(30)] {
+                let rules = json!([{"from": from, "olderThanDays": older}]);
+                assert_eq!(
+                    errors(&block(vec![with("deleteRules", rules)])),
+                    [place("mail.mailboxes.deleteRules.from", &[0, 0], message)],
+                    "{from} {older}"
+                );
+            }
+            // A move loses nothing, so it stays allowed.
+            let rules = json!([{"from": from, "folder": "Foldery/Testy"}]);
+            valid(&block(vec![with("moveRules", rules)]));
+        }
     }
 
     #[test]

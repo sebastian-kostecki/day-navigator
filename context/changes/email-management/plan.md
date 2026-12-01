@@ -401,8 +401,8 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [x] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass
-- [x] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass
+- [x] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass — fd8cea3
+- [x] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass — fd8cea3
 
 #### Manual
 

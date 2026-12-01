@@ -1,7 +1,7 @@
 ---
 change_id: email-management
 title: Mailbox rules - add mailboxes and rules that delete or move messages
-status: implementing
+status: implemented
 created: 2026-12-01
 updated: 2026-12-01
 archived_at: null

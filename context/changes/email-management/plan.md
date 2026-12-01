@@ -366,7 +366,7 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Manual
 
-- [ ] 1.5 PRD and AGENTS.md wording reviewed: every narrowed line consistent with FR-028/029 and the exceptions, nothing else widened
+- [x] 1.5 PRD and AGENTS.md wording reviewed: every narrowed line consistent with FR-028/029 and the exceptions, nothing else widened — 43764c9
 
 ### Phase 2: Passwords and IMAP client
 
@@ -380,8 +380,8 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Manual
 
-- [ ] 2.6 `set_mail_password` then Windows "Menedżer poświadczeń" shows one generic credential under `com.sebas.day-navigator/mail/…`; `clear_mail_password` removes it
-- [ ] 2.7 `list_mail_folders` against a real mailbox returns its folders with Trash flagged; a wrong password returns `Auth`; a host with an invalid certificate returns `Tls`
+- [x] 2.6 `set_mail_password` then Windows "Menedżer poświadczeń" shows one generic credential under `com.sebas.day-navigator/mail/…`; `clear_mail_password` removes it — 43764c9
+- [x] 2.7 `list_mail_folders` against a real mailbox returns its folders with Trash flagged; a wrong password returns `Auth`; a host with an invalid certificate returns `Tls` — 43764c9
 
 ### Phase 3: Running and reporting
 
@@ -395,8 +395,8 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Manual
 
-- [ ] 3.6 With one real mailbox and a throwaway rule (a sender you control), START from the header moves the test message to the target folder and a second test message to Trash; START from the tray does the same; "Źródła" shows "Poczta" ok
-- [ ] 3.7 A wrong stored password makes "Poczta" an error in "Źródła" and a source-problem toast appears (and doesn't with `sourceProblems` off)
+- [x] 3.6 With one real mailbox and a throwaway rule (a sender you control), START from the header moves the test message to the target folder and a second test message to Trash; START from the tray does the same; "Źródła" shows "Poczta" ok — 43764c9
+- [x] 3.7 A wrong stored password makes "Poczta" an error in "Źródła" and a source-problem toast appears (and doesn't with `sourceProblems` off) — 43764c9
 
 ### Phase 4: Poczta view and docs
 
@@ -407,10 +407,10 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Manual
 
-- [ ] 4.3 Kitchen gate: `window.measure()` reports 168/168 one row with the "Poczta" tab
-- [ ] 4.4 Add a mailbox, set its password, fetch folders, add a delete rule with "starsze niż 30 dni" and a move rule, reorder rules, save; reopen the app and the config is intact in `settings.json` with no password in it
-- [ ] 4.5 Invalid input (empty pattern, `INBOX` target, duplicate mailbox) marks the exact row; on-disk conflict and invalid-on-disk prompts behave like the settings dialog
-- [ ] 4.6 "Uruchom teraz" shows running, then per-mailbox counts; the event log shows one "Poczta" line with counts only
-- [ ] 4.7 Built app (`npm run tauri build -- --debug --no-bundle`): DevTools shows no CSP violation
-- [ ] 4.8 Helper App's `email:clean` disabled by the user once Poczta covers the same mailboxes
-- [ ] 4.9 Settings dialog regression after the save-hook extraction: each of the nine sections still saves, shows field errors, and handles a conflict and invalid-on-disk confirm
+- [x] 4.3 Kitchen gate: `window.measure()` reports 168/168 one row with the "Poczta" tab — 43764c9
+- [x] 4.4 Add a mailbox, set its password, fetch folders, add a delete rule with "starsze niż 30 dni" and a move rule, reorder rules, save; reopen the app and the config is intact in `settings.json` with no password in it — 43764c9
+- [x] 4.5 Invalid input (empty pattern, `INBOX` target, duplicate mailbox) marks the exact row; on-disk conflict and invalid-on-disk prompts behave like the settings dialog — 43764c9
+- [x] 4.6 "Uruchom teraz" shows running, then per-mailbox counts; the event log shows one "Poczta" line with counts only — 43764c9
+- [x] 4.7 Built app (`npm run tauri build -- --debug --no-bundle`): DevTools shows no CSP violation — 43764c9
+- [x] 4.8 Helper App's `email:clean` disabled by the user once Poczta covers the same mailboxes — 43764c9
+- [x] 4.9 Settings dialog regression after the save-hook extraction: each of the nine sections still saves, shows field errors, and handles a conflict and invalid-on-disk confirm — 43764c9

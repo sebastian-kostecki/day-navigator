@@ -11,6 +11,34 @@ refuses to publish a version without one (`scripts/release-notes.sh`).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-01
+
+### Added
+
+- **Poczta:** a new view that keeps IMAP mailboxes tidy with ordered rules by
+  sender address (`*` and `?` wildcards): delete (move to the server's Trash and
+  mark as read, optionally only mail older than N days) or move to a folder. Only
+  INBOX is read, nothing is deleted permanently and no folder is created.
+- The rules run after every successful START and on "Uruchom teraz", with no
+  preview: they act on real mail at once. Each mailbox shows what was trashed and
+  moved, a finished run adds one line with counts to today's event log, and
+  "Poczta" appears as a source in **Źródła** and the tray.
+- Mailbox passwords are kept in Windows Credential Manager, never in
+  `settings.json`, app files or logs. The connection is IMAP over TLS (usually
+  port 993) with the certificate always verified: a server with an invalid or
+  mismatched certificate is refused.
+
+### Changed
+
+- "Praca (GitLab)" rows have two lines at every window width: the title (up to two
+  lines) with its flags and actions, then the number, project, date and labels in
+  aligned columns.
+- The "source problems" notice covers mail too. An unreachable mail server shows
+  as unavailable, without a notice.
+- Keys `1`–`7` switch between the views.
+- The database is upgraded on first start (schema v18). Version 0.13.0 cannot
+  open it afterwards.
+
 ## [0.13.0] - 2026-11-30
 
 ### Added

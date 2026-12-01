@@ -1,6 +1,6 @@
 // The GitLab table's visual gate: the real `GitlabTable` on invented rows, in
-// iframes of fixed widths so `@media` sees the frame's width. No Tauri: the
-// context and the row actions are stubs.
+// iframes of fixed window widths. No Tauri: the context and the row actions are
+// stubs.
 import { useEffect } from "react";
 import { Panel } from "../components";
 import { GitlabTable, type RowActions, type TableRow } from "../gitlab/GitlabView";
@@ -81,6 +81,12 @@ const LONG_WORD = item(
   { updatedAt: ago(3 * DAY), labels: [BUG] },
 );
 
+const CHANGED = item(105, "portal#105", "Uporządkuj stare przekierowania po zmianie adresów", {
+  changed: "status",
+  updatedAt: ago(8 * DAY),
+  labels: [DOING],
+});
+
 const ASSIGNED: TableRow[] = [
   { item: item(101, "billing#101", "Popraw literówkę", { labels: [BUG] }) },
   {
@@ -93,13 +99,7 @@ const ASSIGNED: TableRow[] = [
   },
   { item: LONG_WORD },
   { item: ALL_FLAGS, reviewTag: true },
-  {
-    item: item(105, "portal#105", "Uporządkuj stare przekierowania po zmianie adresów", {
-      changed: "status",
-      updatedAt: ago(8 * DAY),
-      labels: [DOING],
-    }),
-  },
+  { item: CHANGED },
   {
     item: item(106, "portal!106", "Zmiana bez odnośnika do GitLaba", {
       webUrl: null,
@@ -211,7 +211,8 @@ const TODO: TodoPicks = {
 
 const ACTIONS: RowActions = {
   todo: TODO,
-  busy: new Set([busyKey(LONG_WORD.kind, LONG_WORD.id)]),
+  // The changed row shows "OK" and "ukryj" disabled.
+  busy: new Set([busyKey(LONG_WORD.kind, LONG_WORD.id), busyKey(CHANGED.kind, CHANGED.id)]),
   hide: noop,
   unhide: noop,
   dismiss: noop,
@@ -310,6 +311,8 @@ type RowMeasure = {
   hasTitle: boolean;
   /** Every flag and the hidden date are inside the title cell. */
   flagsFit: boolean;
+  /** The first label chip takes space; true for a row without labels. */
+  labelsShown: boolean;
 };
 
 type WidthMeasure = {
@@ -373,6 +376,7 @@ function measureRow(row: Element): RowMeasure {
     cell.querySelector(":scope > button, :scope > span:first-child")!;
   const cellBox = cell.getBoundingClientRect();
   const titled = text.closest("[title]");
+  const chip = row.querySelector(".gitlab-col-labels .dn-label-chip");
   return {
     row: `${label} ${nr}`,
     nr,
@@ -389,6 +393,7 @@ function measureRow(row: Element): RowMeasure {
         box.bottom <= cellBox.bottom + 0.5
       );
     }),
+    labelsShown: chip === null || chip.getBoundingClientRect().width > 0,
   };
 }
 
@@ -455,7 +460,7 @@ function measureFrame(doc: Document): Omit<WidthMeasure, "summary"> {
   };
 }
 
-/** The Phase 2 thresholds of `context/changes/gitlab-table/plan.md`. */
+/** The gate's thresholds (AGENTS.md, Frontend Conventions): `summary.pass` in every frame. */
 function judge(
   m: Omit<WidthMeasure, "summary">,
   previousTitleCell: number | null,
@@ -472,6 +477,9 @@ function judge(
     ["no title with 0 px of text", m.rows.every((r) => r.textWidth > 0)],
     ["long title: 2 lines and title", long !== undefined && long.lines === 2 && long.hasTitle],
     ["short title: 1 line", short !== undefined && short.lines === 1],
+    ["every title in 1 or 2 lines", m.rows.every((r) => r.lines >= 1 && r.lines <= 2)],
+    ["every cut title has title", m.rows.every((r) => !r.truncated || r.hasTitle)],
+    ["label chips shown", m.rows.every((r) => r.labelsShown)],
     ["flags fit", m.rows.every((r) => r.flagsFit)],
     ["xSpread <= 0.5", columns.every((n) => n !== null && n <= 0.5)],
     ["baselineSpread <= 1", m.baselineSpread !== null && m.baselineSpread <= 1],

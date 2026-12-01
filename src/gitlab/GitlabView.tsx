@@ -217,8 +217,9 @@ function GitlabRow({
         {row.reviewTag && <Flag tone="info">Do review</Flag>}
         {todoFound && <Flag tone="change">W Do zrobienia</Flag>}
       </DataTableCell>
-      {/* `meta` on the cell too: `.link-button`'s `font: inherit` overrides it on the button. */}
-      <DataTableCell tone="muted" truncate className="gitlab-col-project meta">
+      {/* `meta` on the cell too: `.link-button`'s `font: inherit` overrides it on the button.
+          No `truncate`: it would clip the button's focus ring; the button cuts its own text. */}
+      <DataTableCell tone="muted" className="gitlab-col-project meta">
         {path ? (
           <button
             type="button"

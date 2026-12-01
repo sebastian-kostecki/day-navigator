@@ -384,8 +384,8 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Automated
 
-- [x] 3.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
-- [x] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` i `cargo test` przechodzą
+- [x] 3.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą — 3ce3448
+- [x] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` i `cargo test` przechodzą — 3ce3448
 
 #### Manual
 

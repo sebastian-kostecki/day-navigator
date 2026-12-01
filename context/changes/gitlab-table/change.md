@@ -1,7 +1,7 @@
 ---
 change_id: gitlab-table
 title: GitLab table on a narrow window - readable title and a second row line
-status: implementing
+status: implemented
 created: 2026-12-01
 updated: 2026-12-01
 archived_at: null

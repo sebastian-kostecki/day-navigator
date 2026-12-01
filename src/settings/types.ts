@@ -12,7 +12,11 @@ export type SectionId =
   | "notices"
   | "autostart"
   | "breaks"
-  | "issueNotes";
+  | "issueNotes"
+  | "mail";
+
+/** A section of the settings dialog; `mail` is edited only from "Poczta". */
+export type DialogSectionId = Exclude<SectionId, "mail">;
 
 export type DimensionForm = {
   include: string[];
@@ -79,6 +83,31 @@ export type BreaksForm = {
   headsUp: boolean;
 };
 
+export type DeleteRuleForm = {
+  from: string;
+  /** Empty is "whatever the age". */
+  olderThanDays: string;
+};
+
+export type MoveRuleForm = { from: string; folder: string };
+
+export type MailboxForm = {
+  label: string;
+  host: string;
+  /** Empty is the default (993). */
+  port: string;
+  username: string;
+  enabled: boolean;
+  /** Empty is the server's own Trash folder. */
+  trashFolder: string;
+  /** In the order they are tried. */
+  deleteRules: DeleteRuleForm[];
+  moveRules: MoveRuleForm[];
+};
+
+/** No mailboxes is "not configured". */
+export type MailForm = { mailboxes: MailboxForm[] };
+
 /** Payload of the `settings-changed` event. */
 export type SettingsChanged = { section: SectionId };
 
@@ -93,6 +122,7 @@ export type SectionForms = {
   autostart: AutostartForm;
   breaks: BreaksForm;
   issueNotes: IssueNotesForm;
+  mail: MailForm;
 };
 
 export type SectionView<F> = {
@@ -128,10 +158,14 @@ export type SaveResult = {
   autostart: SourceStatus | null;
 };
 
-/** One bad field: `field` is a JSON key path, `index` the list position. */
+/**
+ * One bad field: `field` is a JSON key path, `index` the list position. `path`
+ * places a field of nested lists, outer to inner (`mail`: mailbox, rule).
+ */
 export type FieldError = {
   field: string;
   index: number | null;
+  path?: number[];
   message: string;
 };
 

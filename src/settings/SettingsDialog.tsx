@@ -12,12 +12,12 @@ import { RemindersSection } from "./sections/RemindersSection";
 import { SectionShell } from "./sections/SectionShell";
 import { TodoSection } from "./sections/TodoSection";
 import { WorkTimeSection } from "./sections/WorkTimeSection";
-import type { SectionForms, SectionId } from "./types";
+import type { SectionForms, DialogSectionId } from "./types";
 import { SECTION_IDS, isDirty, useSettings } from "./useSettings";
 import { useSettingsDialog } from "./useSettingsDialog";
 import "./SettingsDialog.css";
 
-const LABELS: Record<SectionId, string> = {
+const LABELS: Record<DialogSectionId, string> = {
   gitlab: "GitLab",
   github: "GitHub",
   todo: "Do zrobienia",
@@ -33,7 +33,7 @@ const PANEL_ID = "settings-panel";
 const TAB_PREFIX = "settings-tab";
 
 /** Mounted per opening, so drafts and late answers go away with the dialog. */
-function SettingsScreen({ active }: { active: SectionId }) {
+function SettingsScreen({ active }: { active: DialogSectionId }) {
   const { openAt, close } = useSettingsDialog();
   const { data, retry, edit, save, reload, cancelReplace } = useSettings();
   const [closeRequested, setCloseRequested] = useState(false);
@@ -77,11 +77,11 @@ function SettingsScreen({ active }: { active: SectionId }) {
   } else {
     const { sections } = data;
     // Going on with the form withdraws a pending "close?", so it cannot close under the user.
-    const change = <K extends SectionId>(id: K, form: SectionForms[K]) => {
+    const change = <K extends DialogSectionId>(id: K, form: SectionForms[K]) => {
       setCloseRequested(false);
       edit(id, form);
     };
-    const shell = <K extends SectionId>(id: K) => ({
+    const shell = <K extends DialogSectionId>(id: K) => ({
       id,
       section: sections[id],
       hidden: id !== active,
@@ -96,7 +96,7 @@ function SettingsScreen({ active }: { active: SectionId }) {
       },
       onCancelReplace: () => cancelReplace(id),
     });
-    const errors = (id: SectionId) => sectionErrors(sections[id].fieldErrors);
+    const errors = (id: DialogSectionId) => sectionErrors(sections[id].fieldErrors);
 
     body = (
       <div className="dn-settings">

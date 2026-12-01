@@ -15,6 +15,7 @@ use super::report::{self, MonthReport};
 use super::week::{self, WeekReport};
 use super::{DayEntries, WorkTimeError, WorkTimerStatus};
 use crate::blocking;
+use crate::mail;
 use crate::settings::{WorkTimeSettings, load_work_time_settings};
 use crate::settings_file;
 use crate::store::{Store, StoreHandle};
@@ -138,11 +139,14 @@ pub async fn list_work_entries(app: AppHandle, day: String) -> Result<DayEntries
 
 /// The one START path, for the header command and the tray: domain write, then
 /// `work-time-changed`, then `events-changed`. Nothing is emitted on failure.
+/// A successful START also asks for a mail pass, which it never waits for.
 pub(crate) async fn start_timer(app: &AppHandle) -> Result<(), WorkTimeError> {
     run(app, "start", |store, now| {
         super::start(store, now, &Local).map(|_| ())
     })
     .await?;
+    // Only sends a message; a stopped mail thread shows as the "Poczta" source.
+    mail::wake();
     notify(app);
     crate::events::commands::notify(app);
     Ok(())

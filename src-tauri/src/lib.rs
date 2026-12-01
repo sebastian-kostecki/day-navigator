@@ -13,6 +13,7 @@ pub mod gitlab_view_state;
 pub mod health;
 pub mod hidden_issues;
 pub mod issue_notes;
+pub mod mail;
 pub mod new_assignments;
 pub mod own_tasks;
 pub mod runtime;
@@ -163,6 +164,9 @@ pub fn run() {
                 .rotation_strategy(RotationStrategy::KeepSome(3))
                 .level(log::LevelFilter::Warn)
                 .level_for("day_navigator_lib", log::LevelFilter::Info)
+                // Their records could carry hosts or server responses.
+                .level_for("imap", log::LevelFilter::Off)
+                .level_for("imap_proto", log::LevelFilter::Off)
                 .build(),
         )
         .setup(|app| {
@@ -177,6 +181,9 @@ pub fn run() {
             let gitlab_rx = gitlab_refresh::manage(app);
             let github_rx = github_refresh::manage(app);
             let wake_rx = runtime::build_tray(app)?;
+            // Before `runtime::start`: the first health round reads its state.
+            // It runs nothing until a work START or "Uruchom teraz".
+            mail::start(app.handle(), settings_path.clone());
             // Before `runtime::start`: the first health round reads its state.
             autostart::startup::start(app.handle(), settings_path.clone());
             runtime::start(app.handle(), settings_path.clone(), wake_rx);
@@ -230,6 +237,12 @@ pub fn run() {
             settings_file::open_settings_file,
             settings::commands::settings_view,
             settings::commands::save_settings_section,
+            mail::commands::set_mail_password,
+            mail::commands::clear_mail_password,
+            mail::commands::mail_password_status,
+            mail::commands::list_mail_folders,
+            mail::commands::run_mail_now,
+            mail::commands::mail_status,
             backups_folder::open_backups_folder,
             issue_notes::commands::open_issue_note,
             github_refresh::github_snapshot,

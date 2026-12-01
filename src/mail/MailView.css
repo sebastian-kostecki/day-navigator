@@ -1,0 +1,60 @@
+/* Layout only: the panels, fields, rows, notices and buttons come from src/components. */
+
+/* Always mounted for screen readers; takes no gap while silent. */
+.dn-mail-saved:empty {
+  position: absolute;
+}
+
+.dn-mail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.dn-mail-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dn-mail-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dn-mail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 5), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.dn-mail-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dn-mail-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Text beside inputs and buttons sits at their middle. */
+.dn-mail-line > span {
+  align-self: center;
+}
+
+.dn-mail-state {
+  margin: 0;
+  color: var(--ink-faint);
+}

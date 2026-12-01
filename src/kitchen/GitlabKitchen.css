@@ -1,0 +1,23 @@
+/* Layout of the dev-only GitLab table kitchen page. */
+.dn-kitchen-gitlab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding: var(--space-5);
+}
+
+.dn-kitchen-gitlab-figure {
+  margin: 0;
+}
+
+.dn-kitchen-gitlab-caption {
+  color: var(--ink-faint);
+}
+
+/* Exactly data-w wide: no border, and an outline takes no width from the frame. */
+.dn-kitchen-gitlab-frame {
+  display: block;
+  border: 0;
+  outline: 1px dashed var(--line-strong);
+}

@@ -12,7 +12,7 @@ use std::time::Duration;
 use chrono::{Duration as Span, NaiveDate, NaiveDateTime};
 use common::crash::{KillAt, MAX_WRITER_COMMITS, WRITER_DIR_ENV, run_writer_until};
 use common::test_store_dir;
-use day_navigator_lib::events::{NewEvent, record};
+use day_navigator_lib::events::{NewEvent, list_today, record};
 use day_navigator_lib::store::{Store, StoreError, schema};
 
 const WRITER: &str = "writer_process";
@@ -78,6 +78,81 @@ fn writer_process() {
         let mut out = std::io::stdout().lock();
         writeln!(out, "committed {n}").unwrap();
         out.flush().unwrap();
+    }
+}
+
+const MIGRATING_WRITER: &str = "migrating_writer_process";
+/// The rows the v17 database holds before the migration.
+const OLD_ROWS: i64 = 400;
+
+fn before_mail_events() -> usize {
+    schema::MIGRATIONS
+        .iter()
+        .position(|m| m.sql.contains("CREATE TABLE events_v18"))
+        .expect("the mail events migration")
+}
+
+/// Child side: opens a v17 database, which migrates it, then logs mail runs.
+#[test]
+#[ignore = "writer process for store_v18_migration_survives_a_kill"]
+fn migrating_writer_process() {
+    let Some(dir) = std::env::var_os(WRITER_DIR_ENV) else {
+        return;
+    };
+    let today = start().date();
+    let mut store = Store::open(Path::new(&dir), schema::MIGRATIONS, today).unwrap();
+    let run = NewEvent::MailRun {
+        trashed: 1,
+        moved: 2,
+        failed_mailboxes: 0,
+    };
+    for n in 1..=MAX_WRITER_COMMITS {
+        record(&mut store, today, start(), std::slice::from_ref(&run)).unwrap();
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "committed {n}").unwrap();
+        out.flush().unwrap();
+    }
+}
+
+#[test]
+fn store_v18_migration_survives_a_kill() {
+    let today = start().date();
+    // Short delays to land around the open and its migration, then after it.
+    let kills = [
+        KillAt::AfterDelay(Duration::from_millis(20)),
+        KillAt::AfterDelay(Duration::from_millis(60)),
+        KillAt::AfterDelay(Duration::from_millis(120)),
+        KillAt::AfterCommits(1),
+        KillAt::AfterCommits(5),
+    ];
+    for kill in kills {
+        let (_tmp, dir) = test_store_dir();
+        {
+            let mut old =
+                Store::open(&dir, &schema::MIGRATIONS[..before_mail_events()], today).unwrap();
+            let rows = vec![NewEvent::WorkStarted; OLD_ROWS as usize];
+            record(&mut old, today, start(), &rows).unwrap();
+        }
+        let reported = run_writer_until(MIGRATING_WRITER, &dir, kill) as i64;
+        let store = Store::open(&dir, schema::MIGRATIONS, today)
+            .unwrap_or_else(|e| panic!("{kill:?}: open failed: {e:?}"));
+        let scalar = |sql: &str| -> i64 {
+            store
+                .read::<_, StoreError>(|c| Ok(c.query_row(sql, [], |r| r.get(0))?))
+                .unwrap()
+        };
+        let check: String = store
+            .read::<_, StoreError>(|c| Ok(c.query_row("PRAGMA quick_check", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(check, "ok", "{kill:?}");
+        let old = scalar("SELECT count(*) FROM events WHERE kind = 'workStarted'");
+        assert_eq!(old, OLD_ROWS, "{kill:?}: old events");
+        let new = scalar("SELECT count(*) FROM events WHERE kind = 'mailRun'");
+        assert!(
+            new >= reported,
+            "{kill:?}: reported {reported}, stored {new}"
+        );
+        assert!(list_today(&store, today).is_ok(), "{kill:?}");
     }
 }
 

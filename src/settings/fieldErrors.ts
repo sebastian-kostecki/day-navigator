@@ -1,8 +1,10 @@
 // Maps the field-error keys of src-tauri to the inputs of each section.
 
-import type { FieldError, SectionForms, SectionId } from "./types";
+import type { DialogSectionId, FieldError, SectionForms } from "./types";
 
-type FieldValues = { [K in SectionId]: (form: SectionForms[K]) => Record<string, unknown> };
+type FieldValues = {
+  [K in DialogSectionId]: (form: SectionForms[K]) => Record<string, unknown>;
+};
 
 /** Per section: every field-error key that has an input, with that input's value. */
 const FIELD_VALUES: FieldValues = {
@@ -52,7 +54,7 @@ const FIELD_VALUES: FieldValues = {
   }),
 };
 
-export function fieldValues<K extends SectionId>(
+export function fieldValues<K extends DialogSectionId>(
   id: K,
   form: SectionForms[K],
 ): Record<string, unknown> {
@@ -60,7 +62,7 @@ export function fieldValues<K extends SectionId>(
 }
 
 /** The errors no input of the section shows; they go to the top of it. */
-export function unmappedErrors<K extends SectionId>(
+export function unmappedErrors<K extends DialogSectionId>(
   id: K,
   form: SectionForms[K],
   errors: FieldError[],

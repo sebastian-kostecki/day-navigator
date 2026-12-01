@@ -1,11 +1,11 @@
 import { createContext, use } from "react";
-import type { SectionId } from "./types";
+import type { DialogSectionId } from "./types";
 
 export type SettingsDialogState = {
   /** The section shown, or null while the dialog is closed. */
-  open: SectionId | null;
+  open: DialogSectionId | null;
   /** Opens the dialog at a section; the first one when none is given. */
-  openAt: (section?: SectionId) => void;
+  openAt: (section?: DialogSectionId) => void;
   close: () => void;
 };
 

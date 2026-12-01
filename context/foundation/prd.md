@@ -186,22 +186,28 @@ Aktor: Użytkownik (jedyny). Wszystkie pozycje są must-have — użytkownik św
 - [new] FR-027: Użytkownik może kliknąć tytuł zgłoszenia GitLab w „Praca (GitLab)” albo w „Do zrobienia” i otworzyć w Obsidianie jego notatkę z folderu `issueNotes.folder` (nazwa pliku z wzoru `issueNotes.fileName`); jeśli notatki jeszcze nie ma, aplikacja tworzy ją jako nowy plik z szkieletem w kształcie notatek Helper App (nigdy nie nadpisuje istniejącego pliku, nie czyta jego treści). W tym samym folderze, i tylko w nim, przy wzorze zaczynającym się od `{iid}` aplikacja może też wylistować nazwy plików leżących bezpośrednio w tym folderze (bez podfolderów i bez czytania treści) i otworzyć jedyną notatkę, której nazwa pasuje do wzoru z dowolnym tytułem. Strona zgłoszenia w GitLabie otwiera się osobnym przyciskiem „external”. Priority: must-have
   > Wyjątek od granicy wobec vaultów jest wąski: tylko ten folder, tylko sprawdzenie istnienia, utworzenie brakującego pliku i otwarcie, a przy wzorze zaczynającym się od `{iid}` także lista nazw plików leżących bezpośrednio w tym folderze (bez podfolderów i bez czytania treści) i otwarcie jedynej notatki, której nazwa pasuje do wzoru z dowolnym tytułem; „zapis do vaultów” w ogóle zostaje „później”.
 
+### Poczta (zmiana `email-management`)
+
+- [new] FR-028: Użytkownik może w widoku „Poczta” zarządzać skrzynkami IMAP i ich uporządkowanymi regułami według wzoru adresu nadawcy (`*` i `?`, bez rozróżniania wielkości liter): usuwaj (opcjonalnie tylko starsze niż N dni) albo przenieś do folderu. Usunięcie to przeniesienie do Kosza skrzynki z oznaczeniem jako przeczytane. Hasło skrzynki jest przechowywane w Menedżerze poświadczeń Windows. W regule usuwania wzór złożony wyłącznie ze znaków `*`, `?`, `@` i `.` jest odrzucany, także z „starsze niż”. Priority: must-have
+  > Wyjątek od reguł „zero sekretów” i „tylko odczyt” jest wąski: tylko hasła IMAP w Menedżerze poświadczeń i tylko przenoszenie wiadomości z INBOX do ustawionego folderu albo do Kosza; bez trwałego usuwania i bez tworzenia folderów.
+- [new] FR-029: Reguły skrzynek wykonują się po udanym START licznika czasu pracy i na żądanie („Uruchom teraz”); dla wiadomości działa pierwsza pasująca reguła usuwania, a gdy żadna nie pasuje, pierwsza pasująca reguła przenoszenia. Użytkownik widzi wyniki dla każdej skrzynki, a awarie pojawiają się jako źródło „Poczta”. Priority: must-have
+
 ## Constraints & Compatibility
 
-- **Integracje:** firmowy GitLab tylko przy włączonym VPN; do GitLaba i GitHuba aplikacja sięga wyłącznie przez sesje, w których użytkownik jest już zalogowany na tej maszynie. Aplikacja tylko czyta z GitLaba i GitHuba — niczego tam nie zmienia (odhaczenie w „Do zrobienia” nie zamyka zgłoszenia w źródle).
+- **Integracje:** firmowy GitLab tylko przy włączonym VPN; do GitLaba i GitHuba aplikacja sięga wyłącznie przez sesje, w których użytkownik jest już zalogowany na tej maszynie. Aplikacja tylko czyta z GitLaba i GitHuba — niczego tam nie zmienia (odhaczenie w „Do zrobienia” nie zamyka zgłoszenia w źródle). Do skrzynek pocztowych (FR-028, FR-029) aplikacja łączy się przez IMAP z TLS i zawsze weryfikowanym certyfikatem, tylko z hostami, które użytkownik sam wpisał w widoku „Poczta” („Pobierz foldery” używa hosta z formularza, także przed zapisem).
 - **Fakt środowiska (2026-11-20):** narzędzie dostępu do GitHuba jest dziś zainstalowane tylko w WSL, nie w Windows. Wymaga rozstrzygnięcia przed FR-005 (patrz Open Questions #1).
 - **Vaulty Obsidian:** MVP nie czyta treści notatek i nie zmienia istniejących plików w vaultach. Jedyny wyjątek: w folderze `issueNotes.folder` aplikacja może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open`. W tym samym folderze, i tylko w nim, przy wzorze zaczynającym się od `{iid}` aplikacja może też wylistować nazwy plików leżących bezpośrednio w tym folderze (bez podfolderów i bez czytania treści) i otworzyć jedyną notatkę, której nazwa pasuje do wzoru z dowolnym tytułem.
 - **Migracja danych:** brak. Nowa ewidencja czasu pracy zaczyna się 2026-12-01; dotychczasowa historia (`Management/Timeline.md`, Helper App) zostaje tam, gdzie jest, i aplikacja jej nie czyta.
-- **Helper App:** działa dalej obok, niezależnie; aplikacja jej nie wywołuje i nie czyta.
+- **Helper App:** działa dalej obok, niezależnie; aplikacja jej nie wywołuje i nie czyta. Jej czyszczenie skrzynek zastępują FR-028 i FR-029.
 - **Usuwane:** S-05 (zadania z szablonu w `Tasks/`).
 - **Zachowane:** stan źródeł w zasobniku i powiadomienia o awarii źródła (F-02 — ze zmianą dla braku VPN, FR-015); automatyczna kontrola każdej zmiany oraz publikacja nowej wersji wyłącznie po świadomym podniesieniu wersji (F-03).
-- **Zachowane reguły repozytorium:** zero sekretów; dane pracy nie trafiają do repozytorium, testów, danych testowych ani logów; testy na zmyślonych danych.
+- **Zachowane reguły repozytorium:** zero sekretów (jedyny przechowywany sekret to hasła IMAP w Menedżerze poświadczeń Windows, FR-028; nigdy w plikach aplikacji, ustawieniach, repozytorium ani logach); dane pracy, w tym nazwy skrzynek, hosty, nazwy użytkowników, nazwy folderów i wzory nadawców, nie trafiają do repozytorium, testów, danych testowych ani logów; testy na zmyślonych danych.
 - **Ograniczenia istniejącego systemu:** automatyczna kontrola musi przechodzić przy każdej zmianie wysyłanej do repozytorium (sekrety, zależności, build, testy), a blokada wysyłki terminów pracy zostaje. Nowa wersja powstaje tylko przez świadome podniesienie wersji; bez niego nic się nie publikuje. Szczegóły w `## Current System Overview`.
 
 ### Właściwości jakościowe (NFR)
 - **Trwałość czasu pracy.** Biegnący licznik i historia czasu pracy przetrwają zamknięcie aplikacji, restart Windows i awarię aplikacji; strata najwyżej kilku sekund.
 - **Nigdy pusta lista zamiast błędu.** Każdy widok źródła odróżnia „brak pozycji” od „źródło niedostępne” i pokazuje czas ostatniego udanego odświeżenia.
-- **Dane pracy i vaulty.** Treść z firmowego GitLaba nie opuszcza maszyny i nie trafia do repozytorium, testów, logów ani przestrzeni prywatnej; aplikacja nie czyta treści notatek i nie zmienia żadnego istniejącego pliku w vaultach Obsidian (jedyny wyjątek: w folderze `issueNotes.folder` może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą — tylko nowy plik, bez nadpisywania — i otworzyć ją przez `obsidian://open`, a przy wzorze zaczynającym się od `{iid}` także wylistować nazwy plików leżących bezpośrednio w tym folderze — bez podfolderów i bez czytania treści — i otworzyć jedyną notatkę, której nazwa pasuje do wzoru z dowolnym tytułem); aplikacja, jej ustawienia i repozytorium nie zawierają haseł, tokenów ani kluczy.
+- **Dane pracy i vaulty.** Treść z firmowego GitLaba nie opuszcza maszyny i nie trafia do repozytorium, testów, logów ani przestrzeni prywatnej; aplikacja nie czyta treści notatek i nie zmienia żadnego istniejącego pliku w vaultach Obsidian (jedyny wyjątek: w folderze `issueNotes.folder` może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą — tylko nowy plik, bez nadpisywania — i otworzyć ją przez `obsidian://open`, a przy wzorze zaczynającym się od `{iid}` także wylistować nazwy plików leżących bezpośrednio w tym folderze — bez podfolderów i bez czytania treści — i otworzyć jedyną notatkę, której nazwa pasuje do wzoru z dowolnym tytułem); aplikacja, jej ustawienia i repozytorium nie zawierają haseł, tokenów ani kluczy (jedyny wyjątek: hasła IMAP skrzynek, przechowywane w Menedżerze poświadczeń Windows, nigdy w plikach aplikacji, ustawieniach, repozytorium ani logach).
 - **Lekkość w tle.** W bezczynności w tle aplikacja zużywa orientacyjnie < 1% CPU i < 150 MB RAM.
 - **Świeżość.** Przy włączonym VPN powiadomienie o nowym przypisanym zgłoszeniu lub MR przychodzi ≤ 15 minut od przypisania w GitLabie.
 
@@ -217,23 +223,24 @@ Aplikacja pokazuje tylko to, co wymaga uwagi użytkownika (ukryte wraca przy zmi
 
 ## Access Control Changes
 
-No access control changes — current model preserved.
+Jeden wyjątek (zmiana `email-management`): hasła IMAP skrzynek w Menedżerze poświadczeń Windows. Poza tym model dostępu bez zmian.
 
 - Jeden użytkownik, jedno konto Windows, jeden komputer. Bez ekranu logowania i bez ról.
-- Zero własnych haseł, tokenów i kluczy w aplikacji, ustawieniach i repozytorium. Do firmowego GitLaba i prywatnego GitHuba aplikacja sięga wyłącznie przez sesje, w których użytkownik jest już zalogowany na tej maszynie; gdy jest wylogowany, aplikacja mówi to wprost.
+- Zero własnych haseł, tokenów i kluczy w aplikacji, ustawieniach i repozytorium. Jedyny wyjątek: hasła IMAP skrzynek z FR-028 aplikacja zapisuje w Menedżerze poświadczeń Windows; nie trafiają do plików aplikacji, ustawień, repozytorium ani logów. Do firmowego GitLaba i prywatnego GitHuba aplikacja sięga wyłącznie przez sesje, w których użytkownik jest już zalogowany na tej maszynie; gdy jest wylogowany, aplikacja mówi to wprost.
 - **Rozdział Praca/Prywatne.** Zgłoszenia z GitLaba należą do przestrzeni Praca, zgłoszenia z GitHuba do Prywatne. Każde własne zadanie należy do jednej przestrzeni. Licznik czasu dotyczy tylko pracy. Dane z pracy nie trafiają do przestrzeni prywatnej, repozytorium, testów ani logów.
 
 ## Non-Goals
 
 ### Funkcjonalne
 - **Brak zapisu do GitLaba i GitHuba.** Aplikacja nie zamyka zgłoszeń, nie zmienia statusów, nie komentuje i nie przypisuje; tylko odczyt.
+- **Brak innych zmian w poczcie.** Aplikacja tylko przenosi wiadomości z INBOX do ustawionego folderu albo do Kosza (przenoszone do Kosza oznacza jako przeczytane); nie usuwa trwale i nie tworzy folderów (FR-028, FR-029).
 - **Brak dostępu do vaultów Obsidian.** Aplikacja nie czyta treści notatek i nie zmienia istniejących plików (plan dnia, dziennik, `Tasks/`, `Issues/`) — zapis do vaultów to „później”. Jedyny wyjątek: w folderze `issueNotes.folder` aplikacja może sprawdzić, czy istnieje notatka zgłoszenia GitLab, utworzyć brakującą (tylko nowy plik, bez nadpisywania) i otworzyć ją w Obsidianie przez `obsidian://open` (FR-027). W tym samym folderze, i tylko w nim, przy wzorze zaczynającym się od `{iid}` aplikacja może też wylistować nazwy plików leżących bezpośrednio w tym folderze (bez podfolderów i bez czytania treści) i otworzyć jedyną notatkę, której nazwa pasuje do wzoru z dowolnym tytułem.
 - **Brak automatyki czasu pracy.** Bez wykrywania bezczynności i mierzenia aktywności; czas liczy się wyłącznie z przycisków START/STOP i ręcznej korekty (FR-017).
 - **Poza v1 (z rundy Sokratesa):** usuwanie zadań (FR-009 usunięty).
 
 ### Niezmieniane w istniejącym systemie
 - Typ produktu (desktop, Windows 11) i skala (jeden użytkownik) bez zmian.
-- Model dostępu bez zmian (`## Access Control Changes`).
+- Model dostępu bez zmian poza wyjątkiem na hasła IMAP (`## Access Control Changes`).
 
 ### Rozważone i świadomie NIE wykluczone
 Reszta planu z PRD v2 — pomodoro, bloker rozpraszaczy, szybki wpis i skrzynka, poranne „Ułóż plan dnia”. Nie są non-goals, ale żadne FR ich nie obejmuje, więc w tym MVP nie są budowane z braku wymagania, a nie z zakazu. Rytm przerw (mikroprzerwy i długie przerwy w trakcie pracy, wstrzymanie z nagłówka i zasobnika, zapis w dzienniku zdarzeń) dostarcza zmiana `focus-bloker`, także bez FR.

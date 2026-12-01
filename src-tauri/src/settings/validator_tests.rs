@@ -57,6 +57,7 @@ fn all_validators(block: &Value) -> Vec<(&'static str, Result<(), Vec<FieldError
         ("notices", validate_notices(block).map(drop)),
         ("breaks", validate_breaks(block).map(drop)),
         ("issueNotes", validate_issue_notes(block).map(drop)),
+        ("mail", validate_mail(block).map(drop)),
     ]
 }
 

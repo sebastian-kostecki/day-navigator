@@ -6,7 +6,7 @@ export type EventItemSource = "own" | "gitlab" | "github";
 
 /** Mirrors `health::SourceId` (its stable key). */
 export type EventSourceId =
-  "settings" | "app-data" | "gitlab" | "github" | "reminders" | "autostart" | "breaks";
+  "settings" | "app-data" | "gitlab" | "github" | "reminders" | "autostart" | "breaks" | "mail";
 
 /** Mirrors `events::Subject`; `reference` is null for an own task. */
 interface EventSubject {
@@ -29,6 +29,8 @@ export type EventEntry = { id: number; at: string } & (
   | { kind: "longBreakDone" }
   | { kind: "microBreakSkipped" }
   | { kind: "longBreakSkipped" }
+  /** One finished mail pass; `title` holds run counts only. */
+  | { kind: "mailRun"; label: string; title: string }
 );
 
 /** Mirrors `events::EventLog`: today's events, newest first, at most 200. */

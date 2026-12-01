@@ -376,6 +376,33 @@ INSERT INTO events_v17 SELECT id, at, kind, item_source, item_kind, reference, t
 DROP TABLE events;
 ALTER TABLE events_v17 RENAME TO events;",
     },
+    // v18 (change `email-management`): the event log learns the `mailRun` kind
+    // (source label and a title built from run counts only) and the 'mail'
+    // source key. The table is rebuilt as in v17.
+    Migration {
+        version: 18,
+        sql: "CREATE TABLE events_v18 (
+  id           INTEGER PRIMARY KEY,
+  at           TEXT    NOT NULL,
+  kind         TEXT    NOT NULL CHECK (kind IN
+    ('assigned','ticked','removed','closedInSource',
+     'workStarted','workStopped','sourceError','sourceRecovered',
+     'microBreakDone','longBreakDone','microBreakSkipped','longBreakSkipped',
+     'mailRun')),
+  item_source  TEXT    CHECK (item_source IN ('own','gitlab','github')),
+  item_kind    TEXT    CHECK (item_kind IN ('issue','mergeRequest')),
+  reference    TEXT,
+  title        TEXT    CHECK (title IS NULL OR length(title) <= 300),
+  source_id    TEXT    CHECK (source_id IN
+    ('settings','app-data','gitlab','github','reminders','autostart','breaks','mail')),
+  source_label TEXT,
+  error_kind   TEXT
+);
+INSERT INTO events_v18 SELECT id, at, kind, item_source, item_kind, reference, title,
+  source_id, source_label, error_kind FROM events;
+DROP TABLE events;
+ALTER TABLE events_v18 RENAME TO events;",
+    },
 ];
 
 /// Versions must start at 1 and rise by exactly 1.

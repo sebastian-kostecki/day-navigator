@@ -6,7 +6,7 @@
 
 <p align="center">
   One place for a developer's working day on Windows: assigned GitLab and GitHub work,
-  a short "To do" list, your own tasks and a work-time counter.
+  a short "To do" list, your own tasks, a work-time counter and mailbox rules.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 Nawigator dnia (Polish for "day navigator") is a small personal desktop app built with
 [Tauri 2](https://v2.tauri.app/), Rust and React. Its interface is in Polish. It runs from
 the system tray, shows what is assigned to you, lets you pick today's work and keeps track of
-the hours you spend on it.
+the hours you spend on it. It can also tidy your mailboxes when you start work.
 
 ## Features
 
@@ -79,10 +79,18 @@ the hours you spend on it.
   - START/STOP from the tray menu; the tray tooltip shows today's work time and the tray icon
     shows when the counter runs;
   - after STOP: a day summary in the window (header STOP) or a short notification (tray STOP).
-- **Źródła (Sources):** the health of GitLab, GitHub and the app's own data in one panel and
+- **Poczta (Mail):** rules for your IMAP mailboxes, by sender address (`*` and `?` wildcards):
+  - delete (move to the server's Trash and mark as read, optionally only mail older than N days)
+    or move to a folder; the first matching delete rule wins, then the first matching move rule;
+  - they run after every successful START and on "Uruchom teraz", **without a preview**, so try a
+    new rule on a sender you control;
+  - only INBOX is read (sender and date), nothing is deleted permanently, no folder is created;
+  - passwords are kept in Windows Credential Manager; the connection is TLS with the certificate
+    always verified, and there is no switch to skip that check.
+- **Źródła (Sources):** the health of GitLab, GitHub, mail and the app's own data in one panel and
   in the tray icon, plus today's event log. A failed source shows an error, never an empty
   list.
-- **Keyboard:** keys `1`–`6` switch between the views.
+- **Keyboard:** keys `1`–`7` switch between the views.
 - **Header:** one bar at every window width; a narrower window shows the inactive tabs as
   digits.
 
@@ -108,11 +116,12 @@ The pomodoro focus block, the distraction blocker and "plan the day" are not bui
 
 ## Privacy and safety
 
-- **No passwords, tokens or keys.** The app stores none of them. It reaches GitLab and GitHub
-  only through the official [`glab`](https://gitlab.com/gitlab-org/cli) and
+- **Secrets.** The only ones the app stores are your mailbox passwords, in Windows Credential
+  Manager, never in its files or logs. It reaches GitLab and GitHub only through the official [`glab`](https://gitlab.com/gitlab-org/cli) and
   [`gh`](https://cli.github.com/) command-line tools you are already logged in to.
-- **Read-only.** The app runs those tools with fixed, read-only commands. It never creates,
-  edits, closes, comments on or assigns anything.
+- **Read-only GitLab and GitHub.** The app runs those tools with fixed, read-only commands. It
+  never creates, edits, closes, comments on or assigns anything.
+- **Mail.** The only change it makes is moving INBOX messages to a folder you chose or to Trash.
 - **Notes.** The app never reads note text and never changes an existing file in your vault. In
   the configured notes folder only, it checks whether an issue note exists (for a pattern that
   starts with `{iid}`, by the file names in that folder) and creates a missing one.
@@ -131,6 +140,8 @@ The pomodoro focus block, the distraction blocker and "plan the day" are not bui
 - Windows 11 (x64). This is the only system it is built and tested for.
 - [`glab`](https://gitlab.com/gitlab-org/cli) logged in to your GitLab, for the GitLab view.
 - [`gh`](https://cli.github.com/) logged in to GitHub, for the GitHub view.
+- For the Mail view, an IMAP server reachable over TLS with a valid certificate and password
+  login (no OAuth).
 
 ## Install
 
@@ -200,7 +211,8 @@ The gear button in the header opens the **Ustawienia** dialog. The "Ustawienia" 
 | `workTime`      | `holidays`: `"pl"` (default) counts Polish public holidays out of the norm; `false` turns the calendar off. `dailyNormHours`: the daily norm as a number of hours, 1–10 in whole minutes (for example `7.5`; missing or `null` = 8). One value, no history: changing it recalculates every month, closed ones included. |
 | `breaks`        | The break rhythm, all optional (absent = defaults, breaks on): `enabled`, `microEveryMinutes` 1–120 (20), `microSeconds` 10–300 (20), `longEvery` 2–10 (3), `longMinutes` 1–30 (5), `postponeMinutes` 1–30 (5), `headsUp` (the toast 10 s before). An invalid block turns breaks off and shows "Przerwy" in **Źródła**. |
 | `issueNotes`    | GitLab issue notes: `folder` (an existing folder, never created by the app) and `fileName`, a pattern with `{iid}`, `{project}`, `{title}` that needs `{iid}` or `{title}`; `.md` is added. Absent = not configured. |
-| `notices`       | Windows notices, each `true` by default: `newAssignments` (new GitLab assignments and review requests), `sourceProblems` (GitLab or GitHub failing and coming back), `daySummary` (the day summary after a tray STOP). |
+| `notices`       | Windows notices, each `true` by default: `newAssignments` (new GitLab assignments and review requests), `sourceProblems` (GitLab, GitHub or mail failing and coming back), `daySummary` (the day summary after a tray STOP). |
+| `mail`          | Mailboxes and their rules, edited only in the **Poczta** view (not in the dialog). It holds no password. |
 
 An invalid block is reported in the **Źródła** view and does not affect the other blocks. An invalid `notices` block is instead shown in the **Ustawienia** dialog, and all notices stay on. Another exception is `workTime`: an invalid block is reported in the **Czas pracy** view (month report, days table and week summary) and in the dashboard's month tiles, not in **Źródła**; START/STOP keeps working. With an invalid `dailyNormHours` the report error names it, the dashboard tiles show "raport niedostępny", and the status, entries and reminders fall back to 8 hours.
 

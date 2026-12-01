@@ -7,7 +7,7 @@ import type {
   FileState,
   SaveSettingsError,
   SectionForms,
-  SectionId,
+  DialogSectionId,
   SectionInput,
   SectionView,
   SettingsView,
@@ -39,7 +39,7 @@ export type SectionState<F> = {
   status: SourceStatus | null;
 };
 
-export type Sections = { [K in SectionId]: SectionState<SectionForms[K]> };
+export type Sections = { [K in DialogSectionId]: SectionState<SectionForms[K]> };
 
 export type SettingsData =
   | { state: "loading" }
@@ -47,7 +47,7 @@ export type SettingsData =
   | { state: "data"; file: FileState; sections: Sections };
 
 /** In the order of the tabs. */
-export const SECTION_IDS: SectionId[] = [
+export const SECTION_IDS: DialogSectionId[] = [
   "gitlab",
   "github",
   "todo",
@@ -81,14 +81,14 @@ function fresh<F>(view: SectionView<F>): SectionState<F> {
   };
 }
 
-function freshSection<K extends SectionId>(view: SettingsView, id: K): Sections[K] {
+function freshSection<K extends DialogSectionId>(view: SettingsView, id: K): Sections[K] {
   // Read through the mapped type, so the form type follows `id`.
-  const sections: { [S in SectionId]: SectionView<SectionForms[S]> } = view.sections;
+  const sections: { [S in DialogSectionId]: SectionView<SectionForms[S]> } = view.sections;
   const section: SectionView<SectionForms[K]> = sections[id];
   return fresh(section) as Sections[K];
 }
 
-function patch<K extends SectionId>(
+function patch<K extends DialogSectionId>(
   sections: Sections,
   id: K,
   change: Partial<SectionState<SectionForms[K]>>,
@@ -118,7 +118,7 @@ function allFresh(view: SettingsView): Sections {
 function afterSave(
   previous: Sections,
   view: SettingsView,
-  savedId: SectionId,
+  savedId: DialogSectionId,
   status: SourceStatus | null,
 ): Sections {
   let next = allFresh(view);
@@ -176,7 +176,7 @@ export function useSettings() {
   }, []);
 
   const edit = useCallback(
-    <K extends SectionId>(id: K, form: SectionForms[K]) => {
+    <K extends DialogSectionId>(id: K, form: SectionForms[K]) => {
       update((sections) => {
         const section = sections[id];
         const before = fieldValues(id, section.form);
@@ -194,11 +194,11 @@ export function useSettings() {
   );
 
   const cancelReplace = useCallback(
-    (id: SectionId) => update((s) => patch(s, id, { confirmReplace: false })),
+    (id: DialogSectionId) => update((s) => patch(s, id, { confirmReplace: false })),
     [update],
   );
 
-  async function save(id: SectionId, replaceInvalid: boolean) {
+  async function save(id: DialogSectionId, replaceInvalid: boolean) {
     if (data.state !== "data" || busy.current) return;
     const section = data.sections[id];
     if (!replaceInvalid && section.invalidBlocks.length > 0) {
@@ -245,7 +245,7 @@ export function useSettings() {
   }
 
   /** Drops one section's draft and reads that section from the file again. */
-  async function reload(id: SectionId) {
+  async function reload(id: DialogSectionId) {
     if (data.state !== "data" || busy.current) return;
     busy.current = true;
     update((s) => patch(s, id, { pending: true, saved: false, confirmReplace: false }));

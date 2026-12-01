@@ -16,8 +16,9 @@ use super::FieldError;
 use super::document::{Document, ReadError, fingerprint};
 use super::sections::check_block;
 pub use super::sections::{
-    AutostartForm, BreaksForm, DimensionForm, FilterForm, GithubForm, GitlabForm, IssueNotesForm,
-    NoticesForm, RemindersForm, SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
+    AutostartForm, BreaksForm, DeleteRuleForm, DimensionForm, FilterForm, GithubForm, GitlabForm,
+    IssueNotesForm, MailForm, MailboxForm, MoveRuleForm, NoticesForm, RemindersForm, SectionInput,
+    SectionView, SectionViews, TodoForm, WorkTimeForm,
 };
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
@@ -283,7 +284,9 @@ fn apply_saved(app: &AppHandle, path: &Path, section: &SectionInput) -> Option<S
         SectionInput::Reminders(_)
         | SectionInput::Notices(_)
         | SectionInput::Autostart(_)
-        | SectionInput::IssueNotes(_) => {}
+        | SectionInput::IssueNotes(_)
+        // Saving rules never acts on mail by itself.
+        | SectionInput::Mail(_) => {}
     }
 
     if app.state::<HealthState>().wake.send(()).is_err() {

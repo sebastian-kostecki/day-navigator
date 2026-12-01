@@ -34,7 +34,7 @@ const FILLED: &str = r#"{
   "mine": [1, 2]
 }"#;
 
-const SECTIONS: [&str; 9] = [
+const SECTIONS: [&str; 10] = [
     "gitlab",
     "github",
     "todo",
@@ -44,6 +44,7 @@ const SECTIONS: [&str; 9] = [
     "autostart",
     "breaks",
     "issueNotes",
+    "mail",
 ];
 
 fn setup(text: &str) -> (TempDir, PathBuf) {
@@ -82,6 +83,7 @@ fn request(view: &SettingsView, name: &str) -> SaveRequest {
         "autostart" => of!(autostart, Autostart),
         "breaks" => of!(breaks, Breaks),
         "issueNotes" => of!(issue_notes, IssueNotes),
+        "mail" => of!(mail, Mail),
         other => panic!("unknown section {other}"),
     };
     assert_eq!(section.name(), name);
@@ -155,6 +157,27 @@ fn everything(path: &Path) -> String {
         load_autostart_settings(path),
         load_break_settings(path),
         load_issue_notes(path),
+        load_mail(path).map(|m| {
+            let of = |b: Mailbox| {
+                let delete = b.rules.delete_rules.into_iter();
+                let moves = b.rules.move_rules.into_iter();
+                (
+                    (
+                        b.label,
+                        b.host,
+                        b.port,
+                        b.username,
+                        b.enabled,
+                        b.trash_folder,
+                    ),
+                    delete
+                        .map(|r| (r.from, r.older_than_days))
+                        .collect::<Vec<_>>(),
+                    moves.map(|r| (r.from, r.folder)).collect::<Vec<_>>(),
+                )
+            };
+            m.mailboxes.into_iter().map(of).collect::<Vec<_>>()
+        }),
     );
     format!("{first:?} {second:?}")
 }
@@ -253,6 +276,7 @@ fn a_missing_file_shows_the_defaults_and_is_not_created() {
             }),
         ),
         ("issueNotes", json!({"folder": "", "fileName": ""})),
+        ("mail", json!({"mailboxes": []})),
     ];
     for (name, form) in defaults {
         assert_eq!(sections[name]["form"], form, "{name}");
@@ -876,4 +900,208 @@ fn a_broken_issue_notes_block_leaves_the_other_loaders_alone() {
     let (_dir, path) = setup(r#"{"version":1,"issueNotes":"nope","todo":{"limit":4}}"#);
     assert_eq!(load_issue_notes(&path), Err(IssueNotesInvalid));
     assert_eq!(load_todo_limit(&path).unwrap(), 4);
+}
+
+/// A hand-written file with a mailbox between unknown keys.
+const MAIL: &str = r#"{
+  "version": 1,
+  "mine": [1, 2],
+  "mail": {"mailboxes": [{
+    "label": "Testowa",
+    "host": "mail.example.test",
+    "username": "anna@example.test",
+    "enabled": true,
+    "trashFolder": null,
+    "deleteRules": [{"from": "*@shop.example.test", "olderThanDays": 30}],
+    "moveRules": [{"from": "jan@example.test", "folder": "Foldery/Testy"}]
+  }]},
+  "todo": {"limit": 7},
+  "other": {"x": true}
+}"#;
+
+#[test]
+fn the_mail_section_saves_atomically_and_keeps_the_rest() {
+    let (dir, path) = setup(MAIL);
+    let before = on_disk(&path);
+    let edit = edit!(Mail, |form| {
+        let first = &mut form.mailboxes[0];
+        assert_eq!(first.port, "993");
+        assert_eq!(first.trash_folder, "");
+        assert_eq!(first.delete_rules[0].older_than_days, "30");
+        first.label = "  Praca  ".into();
+        first.trash_folder = "Kosz".into();
+        first.delete_rules.push(DeleteRuleForm {
+            from: " news@example.test ".into(),
+            older_than_days: String::new(),
+        });
+        form.mailboxes.push(MailboxForm {
+            label: String::new(),
+            host: " imap.example.test ".into(),
+            port: " 1993 ".into(),
+            username: "jan@example.test".into(),
+            enabled: false,
+            trash_folder: String::new(),
+            delete_rules: Vec::new(),
+            move_rules: Vec::new(),
+        });
+    });
+    save_edited(&path, "mail", edit).unwrap();
+    let after = on_disk(&path);
+    assert_eq!(
+        after["mail"],
+        json!({"mailboxes": [
+            {
+                "label": "Praca",
+                "host": "mail.example.test",
+                "port": 993,
+                "username": "anna@example.test",
+                "enabled": true,
+                "trashFolder": "Kosz",
+                "deleteRules": [
+                    {"from": "*@shop.example.test", "olderThanDays": 30},
+                    {"from": "news@example.test"}
+                ],
+                "moveRules": [{"from": "jan@example.test", "folder": "Foldery/Testy"}]
+            },
+            {
+                "host": "imap.example.test",
+                "port": 1993,
+                "username": "jan@example.test",
+                "enabled": false,
+                "deleteRules": [],
+                "moveRules": []
+            }
+        ]})
+    );
+    // Unknown top-level keys and the top-level order stay.
+    assert_eq!(keys(&after), keys(&before));
+    for key in keys(&before).iter().filter(|k| *k != "mail") {
+        assert_eq!(after[key], before[key], "{key}");
+    }
+    assert_eq!(load_mail(&path).unwrap().mailboxes.len(), 2);
+    // The transient file is gone.
+    assert!(!dir.path().join("settings.json.tmp").exists());
+}
+
+#[test]
+fn an_unchanged_mail_form_saves_to_the_same_settings() {
+    let (_dir, path) = setup(MAIL);
+    let before = everything(&path);
+    save_edited(&path, "mail", |_| {}).unwrap();
+    assert_eq!(everything(&path), before);
+}
+
+#[test]
+fn no_mailboxes_remove_the_mail_block() {
+    let (_dir, path) = setup(MAIL);
+    let edit = edit!(Mail, |form| {
+        form.mailboxes.clear();
+    });
+    save_edited(&path, "mail", edit).unwrap();
+    assert_eq!(keys(&on_disk(&path)), ["version", "mine", "todo", "other"]);
+}
+
+#[test]
+fn bad_mail_values_are_nested_field_errors_and_nothing_is_written() {
+    let (_dir, path) = setup(MAIL);
+    let edit = edit!(Mail, |form| {
+        let first = &mut form.mailboxes[0];
+        first.port = MARKER.into();
+        first.delete_rules[0].older_than_days = MARKER.into();
+        first.move_rules[0].folder = "inbox".into();
+        first.move_rules.push(MoveRuleForm {
+            from: String::new(),
+            folder: String::new(),
+        });
+    });
+    let err = save_edited(&path, "mail", edit).unwrap_err();
+    assert_no_marker(&err);
+    let SaveSettingsError::Invalid { fields } = &err else {
+        panic!("expected Invalid, got {err:?}");
+    };
+    let mut places: Vec<(&str, &[usize])> = fields
+        .iter()
+        .map(|f| (f.field.as_str(), f.path.as_slice()))
+        .collect();
+    places.sort();
+    assert_eq!(
+        places,
+        [
+            ("mail.mailboxes.deleteRules.olderThanDays", &[0, 0][..]),
+            ("mail.mailboxes.moveRules.folder", &[0, 0][..]),
+            ("mail.mailboxes.moveRules.folder", &[0, 1][..]),
+            ("mail.mailboxes.moveRules.from", &[0, 1][..]),
+            ("mail.mailboxes.port", &[0][..]),
+        ]
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), MAIL);
+}
+
+#[test]
+fn a_mail_block_changed_on_disk_is_a_conflict() {
+    let (_dir, path) = setup(MAIL);
+    let request = request(&read_view(&path).unwrap(), "mail");
+    let edited = MAIL.replace("Testowa", "Inna");
+    assert_ne!(edited, MAIL);
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::Conflict {
+            blocks: vec!["mail".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+}
+
+#[test]
+fn an_invalid_mail_block_on_disk_needs_a_confirmation() {
+    let text = format!(r#"{{"version":1,"mail":{{"mailboxes":"{MARKER}"}},"todo":{{"limit":3}}}}"#);
+    let (_dir, path) = setup(&text);
+    let view = read_view(&path).unwrap();
+    assert_eq!(view.sections.mail.invalid_blocks, ["mail"]);
+    assert!(view.sections.mail.form.mailboxes.is_empty());
+    let mut request = request(&view, "mail");
+    let err = save(&path, &request).unwrap_err();
+    assert_eq!(
+        err,
+        SaveSettingsError::InvalidOnDisk {
+            blocks: vec!["mail".to_string()]
+        }
+    );
+    assert_no_marker(&err);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    request.replace_invalid = true;
+    save(&path, &request).unwrap();
+    let after = on_disk(&path);
+    assert!(after.get("mail").is_none());
+    assert_eq!(after["todo"], json!({"limit": 3}));
+}
+
+#[test]
+fn the_mail_request_deserializes_from_the_ui_shape_and_hides_values_in_debug() {
+    let request: SaveRequest = serde_json::from_value(json!({
+        "section": {"section": "mail", "form": {"mailboxes": [{
+            "label": MARKER,
+            "host": MARKER,
+            "port": "993",
+            "username": MARKER,
+            "enabled": true,
+            "trashFolder": MARKER,
+            "deleteRules": [{"from": MARKER, "olderThanDays": ""}],
+            "moveRules": [{"from": MARKER, "folder": MARKER}]
+        }]}},
+        "fingerprints": {"mail": "absent"},
+        "replaceInvalid": false
+    }))
+    .unwrap();
+    assert_eq!(request.section.name(), "mail");
+    let SectionInput::Mail(form) = &request.section else {
+        panic!("wrong section");
+    };
+    let first = &form.mailboxes[0];
+    let shown = format!(
+        "{request:?} {first:?} {:?} {:?}",
+        first.delete_rules, first.move_rules
+    );
+    assert!(!shown.contains(MARKER), "{shown}");
 }

@@ -13,6 +13,7 @@ pub mod gitlab_view_state;
 pub mod health;
 pub mod hidden_issues;
 pub mod issue_notes;
+pub mod mail;
 pub mod new_assignments;
 pub mod own_tasks;
 pub mod runtime;

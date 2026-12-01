@@ -164,6 +164,9 @@ pub fn run() {
                 .rotation_strategy(RotationStrategy::KeepSome(3))
                 .level(log::LevelFilter::Warn)
                 .level_for("day_navigator_lib", log::LevelFilter::Info)
+                // Their records could carry hosts or server responses.
+                .level_for("imap", log::LevelFilter::Off)
+                .level_for("imap_proto", log::LevelFilter::Off)
                 .build(),
         )
         .setup(|app| {
@@ -231,6 +234,10 @@ pub fn run() {
             settings_file::open_settings_file,
             settings::commands::settings_view,
             settings::commands::save_settings_section,
+            mail::commands::set_mail_password,
+            mail::commands::clear_mail_password,
+            mail::commands::mail_password_status,
+            mail::commands::list_mail_folders,
             backups_folder::open_backups_folder,
             issue_notes::commands::open_issue_note,
             github_refresh::github_snapshot,

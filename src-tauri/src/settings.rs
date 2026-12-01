@@ -40,6 +40,7 @@ pub use issue_notes::{
 pub use mail::{
     DEFAULT_MAIL_PORT, MailSettings, MailSettingsInvalid, Mailbox, load_mail, validate_mail,
 };
+pub(crate) use mail::{is_host, is_name};
 pub use notices::{NoticeSettings, Toast, load_notice_settings, validate_notices};
 pub use work_time::{WorkTimeSettings, WorkTimeSettingsInvalid, load_work_time_settings};
 const SUPPORTED_VERSION: u64 = 1;

@@ -358,10 +358,10 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [x] 1.1 Validator tests cover every limit and message, duplicate mailbox key, `INBOX` as target, nested error paths: `cargo test settings::`
-- [x] 1.2 Save tests: `mail` saves atomically, keeps unknown keys and order, refuses on-disk change and invalid-on-disk without confirmation: `cargo test save_tests`
-- [x] 1.3 Rules tests including property tests (pattern without wildcards ≡ case-insensitive equality; `*` matches everything; first-match ordering; age boundary at exactly N days): `cargo test mail::rules`
-- [x] 1.4 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 1.1 Validator tests cover every limit and message, duplicate mailbox key, `INBOX` as target, nested error paths: `cargo test settings::` — b1cdf0b
+- [x] 1.2 Save tests: `mail` saves atomically, keeps unknown keys and order, refuses on-disk change and invalid-on-disk without confirmation: `cargo test save_tests` — b1cdf0b
+- [x] 1.3 Rules tests including property tests (pattern without wildcards ≡ case-insensitive equality; `*` matches everything; first-match ordering; age boundary at exactly N days): `cargo test mail::rules` — b1cdf0b
+- [x] 1.4 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — b1cdf0b
 
 #### Manual
 
@@ -371,11 +371,11 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [ ] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials`
-- [ ] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap`
-- [ ] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::`
-- [ ] 2.4 `cargo audit` passes with the new crates
-- [ ] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials`
+- [x] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap`
+- [x] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::`
+- [x] 2.4 `cargo audit` passes with the new crates
+- [x] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
 
 #### Manual
 

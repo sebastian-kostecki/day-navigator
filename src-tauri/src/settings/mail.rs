@@ -356,7 +356,7 @@ fn pattern(
 
 /// A bare server name. `@` is refused too: it separates the user from the host
 /// in a mailbox's key.
-fn is_host(text: &str) -> bool {
+pub(crate) fn is_host(text: &str) -> bool {
     !text.is_empty()
         && !text
             .chars()
@@ -364,7 +364,7 @@ fn is_host(text: &str) -> bool {
 }
 
 /// Not blank, and nothing that could break out of an IMAP command.
-fn is_name(text: &str) -> bool {
+pub(crate) fn is_name(text: &str) -> bool {
     !text.trim().is_empty() && !text.chars().any(char::is_control)
 }
 

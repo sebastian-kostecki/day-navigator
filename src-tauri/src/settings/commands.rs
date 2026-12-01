@@ -25,7 +25,7 @@ use crate::gitlab_refresh::GitlabRefreshState;
 use crate::health::SourceStatus;
 use crate::runtime::HealthState;
 use crate::settings_file::settings_path;
-use crate::{BackgroundFailed, autostart, blocking, breaks, todo, work_time};
+use crate::{BackgroundFailed, autostart, blocking, breaks, mail, todo, work_time};
 
 /// Emitted after a successful save. The payload names the section only.
 pub const CHANGED_EVENT: &str = "settings-changed";
@@ -284,9 +284,10 @@ fn apply_saved(app: &AppHandle, path: &Path, section: &SectionInput) -> Option<S
         SectionInput::Reminders(_)
         | SectionInput::Notices(_)
         | SectionInput::Autostart(_)
-        | SectionInput::IssueNotes(_)
-        // Saving rules never acts on mail by itself.
-        | SectionInput::Mail(_) => {}
+        | SectionInput::IssueNotes(_) => {}
+        // Saving rules never acts on mail by itself; it only forgets the
+        // passwords of mailboxes that left the block.
+        SectionInput::Mail(_) => mail::commands::prune_passwords(path),
     }
 
     if app.state::<HealthState>().wake.send(()).is_err() {

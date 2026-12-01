@@ -370,9 +370,9 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Automated
 
-- [x] 2.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
-- [x] 2.2 W `src/gitlab/GitlabView.css` nie ma `@media`, skan nie znajduje literalnych kolorów
-- [x] 2.3 W `src/gitlab/GitlabView.css` nie ma `font-size` ani `line-height`
+- [x] 2.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą — 33e90f9
+- [x] 2.2 W `src/gitlab/GitlabView.css` nie ma `@media`, skan nie znajduje literalnych kolorów — 33e90f9
+- [x] 2.3 W `src/gitlab/GitlabView.css` nie ma `font-size` ani `line-height` — 33e90f9
 
 #### Manual
 
@@ -384,8 +384,8 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Automated
 
-- [ ] 3.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
-- [ ] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` i `cargo test` przechodzą
+- [x] 3.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
+- [x] 3.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` i `cargo test` przechodzą
 
 #### Manual
 

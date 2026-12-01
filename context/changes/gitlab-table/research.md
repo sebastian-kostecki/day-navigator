@@ -139,6 +139,6 @@ Zmienione zgłoszenie ma 4 przyciski (`GitlabView.tsx:249-272`). `.dn-btn-icon` 
 ## Open Questions
 
 1. ~~Tytuł do 2 linii także w szerokim układzie?~~ **Rozstrzygnięte (2026-12-01): tak, na każdej szerokości.** Powód: przy 1280 px ucięte były 2 z 3 zmierzonych tytułów. Dla planu: wiersz szerokiego układu może być wyższy niż dzisiejsze 53 px; atrybut `title` zostaje potrzebny dla tytułów dłuższych niż 2 linie; kitchen sink mierzy liczbę linii także przy 1280 px.
-2. **Próg wąskiego układu.** W rozmowie: ok. 1100 px; przy 1100 px szeroki układ daje tytułowi 266 px, z flagami 163 px. Przy 1200 px byłoby to ok. 366 px (wyliczenie).
-3. `@container` czy `@media` (sprawdzić popovery).
-4. Tor akcji: 136 px czy 172 px.
+2. ~~**Próg wąskiego układu.** W rozmowie: ok. 1100 px; przy 1100 px szeroki układ daje tytułowi 266 px, z flagami 163 px. Przy 1200 px byłoby to ok. 366 px (wyliczenie).~~ **Rozstrzygnięte (2026-12-01, planowanie): jeden układ dwuliniowy na każdej szerokości, bez progu.**
+3. ~~`@container` czy `@media` (sprawdzić popovery).~~ **Rozstrzygnięte (2026-12-01, planowanie): bez progu nie ma czego wybierać; tabela nie używa ani `@container`, ani `@media`.**
+4. ~~Tor akcji: 136 px czy 172 px.~~ **Rozstrzygnięte (2026-12-01, planowanie): 172 px.**

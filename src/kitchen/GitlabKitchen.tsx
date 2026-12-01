@@ -218,7 +218,22 @@ const ACTIONS: RowActions = {
   openNote: noop,
 };
 
-/** The content of one iframe: the three tables as the view lays them out. */
+/** The disabled "Do zrobienia" button: the list is not loaded. A table of its own, as the stub covers every row. */
+const TODO_OFF: RowActions = {
+  ...ACTIONS,
+  todo: {
+    ...TODO,
+    ready: false,
+    buttonDisabled: true,
+    buttonHint: "Lista Do zrobienia niewczytana",
+  },
+};
+
+const DISABLED: TableRow[] = [
+  { item: item(401, "billing#401", "Przycisk „Do zrobienia” czeka na wczytanie listy") },
+];
+
+/** The content of one iframe: the tables as the view lays them out, then the empty panel. */
 export function GitlabKitchenFrame() {
   // Same origin: the frame sizes its own iframe to its content.
   useEffect(() => {
@@ -263,6 +278,18 @@ export function GitlabKitchenFrame() {
               whenHeader="Zamknięte"
               openNote={noop}
             />
+          </Panel>
+          <Panel title="Przycisk „Do zrobienia” wyłączony" meta={DISABLED.length}>
+            <GitlabTable
+              label="Wyłączone Do zrobienia"
+              rows={DISABLED}
+              now={NOW_MS}
+              actions={TODO_OFF}
+              openNote={noop}
+            />
+          </Panel>
+          <Panel>
+            <p className="dn-empty">Brak przypisanych zgłoszeń i merge requestów.</p>
           </Panel>
         </div>
       </main>
@@ -485,6 +512,12 @@ export function GitlabKitchen() {
   return (
     <main className="dn-kitchen-gitlab">
       <span className="meta">Pomiar: window.measure() w konsoli, po załadowaniu ramek.</span>
+      <span className="meta">
+        Stany w każdej ramce: default, disabled (wiersz w trakcie akcji i wyłączony przycisk „Do
+        zrobienia”) oraz empty. Hover i focus-visible sprawdź ręcznie (mysz; Tab po tytule,
+        projekcie, etykiecie i akcjach). Error i loading: N/A, bo to stany widoku (ErrorState,
+        dn-loading), a nie wiersza.
+      </span>
       {WIDTHS.map((w) => (
         <figure key={w} className="dn-kitchen-gitlab-figure">
           <figcaption className="meta dn-kitchen-gitlab-caption">{w} px</figcaption>

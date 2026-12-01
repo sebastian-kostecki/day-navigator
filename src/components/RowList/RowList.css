@@ -1,0 +1,53 @@
+.dn-rowlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dn-rowlist-empty {
+  margin: 0;
+  color: var(--ink-faint);
+}
+
+.dn-rowlist-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dn-rowlist-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.dn-rowlist-row.is-error {
+  border-color: var(--danger);
+}
+
+.dn-rowlist-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.dn-rowlist-content {
+  flex: 999 1 calc(var(--space-10) * 8);
+  min-width: 0;
+}
+
+.dn-rowlist-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  /* Level with the inputs, which are taller than these buttons. */
+  padding-bottom: var(--space-hair);
+}

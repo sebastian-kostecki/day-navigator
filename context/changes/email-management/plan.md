@@ -386,11 +386,11 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [x] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine`
-- [x] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time`
-- [x] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store`
-- [x] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health`
-- [x] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine` — 4774add
+- [x] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time` — 4774add
+- [x] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store` — 4774add
+- [x] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health` — 4774add
+- [x] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — 4774add
 
 #### Manual
 
@@ -401,8 +401,8 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [ ] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass
-- [ ] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass
+- [x] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass
+- [x] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass
 
 #### Manual
 

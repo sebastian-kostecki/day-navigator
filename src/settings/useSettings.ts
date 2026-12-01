@@ -1,42 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SourceStatus } from "../health/types";
-import { saveSettingsSection, settingsErrorMessage, settingsView } from "./api";
+import { settingsErrorMessage, settingsView } from "./api";
 import { fieldValues } from "./fieldErrors";
 import type {
-  FieldError,
   FileState,
-  SaveSettingsError,
   SectionForms,
   DialogSectionId,
   SectionInput,
   SectionView,
   SettingsView,
 } from "./types";
+import { useSectionSave, type SaveState } from "./useSectionSave";
 
-/** The last save or reload of a section that did not work. */
-export type Failure = {
-  message: string;
-  /** "Wczytaj ponownie" helps: the file changed, or a reload itself failed. */
-  reload: boolean;
-};
-
-export type SectionState<F> = {
+export type SectionState<F> = SaveState & {
   /** The draft shown in the inputs. */
   form: F;
   /** The form as loaded; the section is dirty while the draft differs. */
   base: F;
-  invalidBlocks: string[];
   /** Of the file `base` was read from, so a later change there still conflicts. */
   fingerprints: Record<string, string>;
-  /** Being saved or reloaded. */
-  pending: boolean;
-  fieldErrors: FieldError[];
-  failure: Failure | null;
-  saved: boolean;
-  /** Asking whether the invalid block on disk may be replaced. */
-  confirmReplace: boolean;
-  /** The sync outcome of the last save; `autostart` only. */
-  status: SourceStatus | null;
 };
 
 export type Sections = { [K in DialogSectionId]: SectionState<SectionForms[K]> };
@@ -131,10 +113,6 @@ function afterSave(
   return next;
 }
 
-function asSaveError(e: unknown): SaveSettingsError | null {
-  return typeof e === "object" && e !== null && "kind" in e ? (e as SaveSettingsError) : null;
-}
-
 /**
  * The state of one opening of the dialog: the view is loaded on mount, and each
  * section keeps its own draft until the dialog closes.
@@ -143,6 +121,7 @@ export function useSettings() {
   const [data, setData] = useState<SettingsData>({ state: "loading" });
   // One save or reload at a time, so an older answer never lands on a newer one.
   const busy = useRef(false);
+  const submit = useSectionSave(busy);
   // Latest load wins.
   const issued = useRef(0);
 
@@ -199,49 +178,17 @@ export function useSettings() {
   );
 
   async function save(id: DialogSectionId, replaceInvalid: boolean) {
-    if (data.state !== "data" || busy.current) return;
+    if (data.state !== "data") return;
     const section = data.sections[id];
-    if (!replaceInvalid && section.invalidBlocks.length > 0) {
-      update((s) => patch(s, id, { confirmReplace: true, saved: false }));
-      return;
-    }
-    busy.current = true;
-    update((s) =>
-      patch(s, id, {
-        pending: true,
-        fieldErrors: [],
-        failure: null,
-        saved: false,
-        confirmReplace: false,
-        status: null,
-      }),
-    );
-    try {
-      const result = await saveSettingsSection({
-        section: { section: id, form: section.form } as SectionInput,
-        fingerprints: section.fingerprints,
-        replaceInvalid,
-      });
-      update((s) => afterSave(s, result.view, id, result.autostart), result.view.file);
-    } catch (e) {
-      const error = asSaveError(e);
-      update((s) => {
-        if (error?.kind === "InvalidOnDisk") {
-          return patch(s, id, {
-            pending: false,
-            invalidBlocks: error.detail.blocks,
-            confirmReplace: true,
-          });
-        }
-        return patch(s, id, {
-          pending: false,
-          fieldErrors: error?.kind === "Invalid" ? error.detail.fields : [],
-          failure: { message: settingsErrorMessage(e), reload: error?.kind === "Conflict" },
-        });
-      });
-    } finally {
-      busy.current = false;
-    }
+    await submit({
+      section: { section: id, form: section.form } as SectionInput,
+      fingerprints: section.fingerprints,
+      invalidBlocks: section.invalidBlocks,
+      replaceInvalid,
+      update: (change) => update((s) => patch(s, id, change)),
+      onSaved: (result) =>
+        update((s) => afterSave(s, result.view, id, result.autostart), result.view.file),
+    });
   }
 
   /** Drops one section's draft and reads that section from the file again. */

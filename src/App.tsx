@@ -9,6 +9,8 @@ import { useGitlabSeenMark } from "./gitlab/useGitlabSeenMark";
 import { GithubView } from "./github/GithubView";
 import { useGithubSeenMark } from "./github/useGithubSeenMark";
 import { HealthPanel } from "./health/HealthPanel";
+import { MailFormProvider } from "./mail/MailFormProvider";
+import MailView from "./mail/MailView";
 import OwnTasksView from "./own-tasks/OwnTasksView";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { useSettingsDialog } from "./settings/useSettingsDialog";
@@ -17,7 +19,7 @@ import WorkTimeView from "./worktime/WorkTimeView";
 import { WorkTimerHeader } from "./worktime/WorkTimerHeader";
 import { WorkTimerProvider } from "./worktime/WorkTimerProvider";
 
-type View = "todo" | "gitlab" | "github" | "tasks" | "work-time" | "health";
+type View = "todo" | "gitlab" | "github" | "tasks" | "work-time" | "health" | "mail";
 
 /** Order matters: the n-th view is shown with key n. */
 const VIEWS: { id: View; label: string }[] = [
@@ -27,6 +29,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "tasks", label: "Moje zadania" },
   { id: "work-time", label: "Czas pracy" },
   { id: "health", label: "Źródła" },
+  { id: "mail", label: "Poczta" },
 ];
 
 /** Typing into a field must not switch views. */
@@ -45,7 +48,7 @@ function App() {
   // Bumped by each header STOP; 0 means no summary.
   const [summaryRun, setSummaryRun] = useState(0);
 
-  // Digits 1–6 switch views; never with a modifier, on auto-repeat, while typing
+  // Digits 1–7 switch views; never with a modifier, on auto-repeat, while typing
   // or under the settings dialog.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -87,12 +90,15 @@ function App() {
         </AppHeader>
         {summaryRun > 0 && <DaySummaryPanel key={summaryRun} onClose={() => setSummaryRun(0)} />}
         <GitlabListViewProvider>
-          {view === "todo" && <TodoView />}
-          {view === "gitlab" && <GitlabView />}
-          {view === "github" && <GithubView />}
-          {view === "tasks" && <OwnTasksView />}
-          {view === "work-time" && <WorkTimeView />}
-          {view === "health" && <HealthPanel />}
+          <MailFormProvider>
+            {view === "todo" && <TodoView />}
+            {view === "gitlab" && <GitlabView />}
+            {view === "github" && <GithubView />}
+            {view === "tasks" && <OwnTasksView />}
+            {view === "work-time" && <WorkTimeView />}
+            {view === "health" && <HealthPanel />}
+            {view === "mail" && <MailView />}
+          </MailFormProvider>
         </GitlabListViewProvider>
         <SettingsDialog />
       </BreakStatusProvider>

@@ -15,9 +15,15 @@ import "./HeaderKitchen.css";
 const WIDTHS = [800, 1024, 1280, 1600];
 
 /** Mirrors `VIEWS` in App.tsx; the longest label is active (the widest case). */
-const ITEMS = ["Do zrobienia", "GitLab", "GitHub", "Moje zadania", "Czas pracy", "Źródła"].map(
-  (label, i) => ({ id: label, label, key: String(i + 1), active: label === "Moje zadania" }),
-);
+const ITEMS = [
+  "Do zrobienia",
+  "GitLab",
+  "GitHub",
+  "Moje zadania",
+  "Czas pracy",
+  "Źródła",
+  "Poczta",
+].map((label, i) => ({ id: label, label, key: String(i + 1), active: label === "Moje zadania" }));
 
 const noop = () => {};
 

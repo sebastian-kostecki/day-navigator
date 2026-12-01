@@ -356,9 +356,9 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Automated
 
-- [x] 1.1 `npm run build` kończy się bez błędów, a `dist/` nie zawiera `kitchen-gitlab.html`
-- [x] 1.2 `npm run lint` i `npm run format:check` przechodzą
-- [x] 1.3 Skan wartości zakodowanych na sztywno nie znajduje literalnych kolorów w `src/kitchen/GitlabKitchen.css` ani w `src/gitlab/GitlabView.css`
+- [x] 1.1 `npm run build` kończy się bez błędów, a `dist/` nie zawiera `kitchen-gitlab.html` — b1c7535
+- [x] 1.2 `npm run lint` i `npm run format:check` przechodzą — b1c7535
+- [x] 1.3 Skan wartości zakodowanych na sztywno nie znajduje literalnych kolorów w `src/kitchen/GitlabKitchen.css` ani w `src/gitlab/GitlabView.css` — b1c7535
 
 #### Manual
 
@@ -370,9 +370,9 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Automated
 
-- [ ] 2.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
-- [ ] 2.2 W `src/gitlab/GitlabView.css` nie ma `@media`, skan nie znajduje literalnych kolorów
-- [ ] 2.3 W `src/gitlab/GitlabView.css` nie ma `font-size` ani `line-height`
+- [x] 2.1 `npm run build`, `npm run lint` i `npm run format:check` przechodzą
+- [x] 2.2 W `src/gitlab/GitlabView.css` nie ma `@media`, skan nie znajduje literalnych kolorów
+- [x] 2.3 W `src/gitlab/GitlabView.css` nie ma `font-size` ani `line-height`
 
 #### Manual
 

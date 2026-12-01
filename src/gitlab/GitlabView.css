@@ -48,11 +48,39 @@
   color: var(--ink-faint);
 }
 
-/* The table: the template is shared by the head row and every item row;
-   structure and type come from DataTable. */
+/* The table: one two-line row at every width. The tracks (type, number, project,
+   date, labels, actions) are shared by the head row and every item row and are
+   fixed, so line 2 lines up across rows; structure and type come from DataTable. */
 
 .gitlab-table {
-  --dn-table-cols: 56px 72px minmax(0, 1fr) 120px 200px 104px 136px;
+  --dn-table-cols: 56px 56px 96px 96px minmax(0, 1fr) 172px;
+}
+
+.gitlab-table .dn-table-head {
+  grid-template-areas: "type title title title title actions";
+}
+
+/* Baseline: the type sits on the first title line, and the number, project and
+   date on the first line of labels. */
+.gitlab-table .dn-table-body {
+  grid-template-areas:
+    "type title title title title actions"
+    "type nr project when labels actions";
+  align-items: baseline;
+  row-gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.gitlab-col-type {
+  grid-area: type;
+}
+
+.gitlab-col-nr {
+  grid-area: nr;
+}
+
+.gitlab-col-project {
+  grid-area: project;
 }
 
 .gitlab-row.is-hidden {
@@ -60,30 +88,38 @@
 }
 
 .gitlab-col-labels {
+  grid-area: labels;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1);
-  font-size: 11px;
 }
 
 .gitlab-col-when {
+  grid-area: when;
   white-space: nowrap;
 }
 
 .gitlab-col-title {
+  grid-area: title;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  font-size: 14px;
-  line-height: 20px;
 }
 
-.gitlab-title-text {
+/* The title takes what the flags leave. */
+.gitlab-title {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+/* At most two lines; a word longer than the line breaks instead of being cut. */
+.gitlab-title-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .gitlab-hidden-at {
@@ -98,35 +134,12 @@
 }
 
 .gitlab-col-actions {
+  grid-area: actions;
+  align-self: center;
   display: flex;
   justify-content: flex-end;
   gap: var(--space-1);
   text-align: right;
-}
-
-/* Narrow window: drop the project and label columns first, then the number
-   and time, so the page never scrolls sideways. */
-@media (max-width: 900px) {
-  .gitlab-table {
-    --dn-table-cols: 56px 72px minmax(0, 1fr) 104px 136px;
-  }
-
-  .gitlab-col-project,
-  .gitlab-col-labels {
-    display: none;
-  }
-}
-
-@media (max-width: 600px) {
-  .gitlab-table {
-    --dn-table-cols: 48px minmax(0, 1fr) 136px;
-    --dn-table-pad-x: var(--space-3);
-  }
-
-  .gitlab-col-nr,
-  .gitlab-col-when {
-    display: none;
-  }
 }
 
 .gitlab-view-filter {

@@ -362,9 +362,9 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Manual
 
-- [ ] 1.4 Strona `kitchen-gitlab.html` pokazuje 5 ramek z trzema tabelami, konsola bez błędów
-- [ ] 1.5 `window.measure()` przy dzisiejszym kodzie odtwarza obraz z `research.md`; wynik zapisany w `measurements.md`
-- [ ] 1.6 Dane na stronie są wyłącznie zmyślone
+- [x] 1.4 Strona `kitchen-gitlab.html` pokazuje 5 ramek z trzema tabelami, konsola bez błędów — b1c7535
+- [x] 1.5 `window.measure()` przy dzisiejszym kodzie odtwarza obraz z `research.md`; wynik zapisany w `measurements.md` — b1c7535
+- [x] 1.6 Dane na stronie są wyłącznie zmyślone — b1c7535
 
 ### Phase 2: Wiersz dwuliniowy
 
@@ -376,9 +376,9 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Manual
 
-- [ ] 2.4 `window.measure()` spełnia progi Fazy 2 we wszystkich 5 szerokościach
-- [ ] 2.5 Wynik zapisany w `measurements.md` (`## Po (Faza 2)`)
-- [ ] 2.6 Druga linia wygląda równo w ramkach 800 i 1280 px
+- [x] 2.4 `window.measure()` spełnia progi Fazy 2 we wszystkich 5 szerokościach — 33e90f9
+- [x] 2.5 Wynik zapisany w `measurements.md` (`## Po (Faza 2)`) — 33e90f9
+- [x] 2.6 Druga linia wygląda równo w ramkach 800 i 1280 px — 33e90f9
 
 ### Phase 3: Stany, reguła i sprawdzenie w aplikacji
 
@@ -389,6 +389,6 @@ Nie dotyczy (bez danych i schematu). Wycofanie: revert commitów fazy.
 
 #### Manual
 
-- [ ] 3.3 Kitchen sink: hover, focus-visible, disabled i empty wyglądają poprawnie
-- [ ] 3.4 `npm run tauri dev` na realnej liście: tytuły, druga linia, brak poziomego przewijania, kliki tytułu/projektu/etykiety działają
+- [x] 3.3 Kitchen sink: hover, focus-visible, disabled i empty wyglądają poprawnie — 3ce3448
+- [x] 3.4 `npm run tauri dev` na realnej liście: tytuły, druga linia, brak poziomego przewijania, kliki tytułu/projektu/etykiety działają — 3ce3448
 - [ ] 3.5 Narrator (opcjonalnie): komórka projektu ogłasza nagłówek „Projekt”

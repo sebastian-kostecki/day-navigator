@@ -1,9 +1,10 @@
-//! The nine sections of the settings dialog: which blocks each one owns, what
-//! its form holds, how a form is read from the file and how it becomes blocks
-//! again. Every block is checked by the validator its loader uses.
+//! The sections the settings writer knows: the nine of the settings dialog and
+//! `mail`, edited from "Poczta". Which blocks each one owns, what its form
+//! holds, how a form is read from the file and how it becomes blocks again.
+//! Every block is checked by the validator its loader uses.
 //!
-//! Numbers travel as strings, so parsing rules live only here. GitLab, GitHub
-//! and issue-notes form values are work data: their `Debug` is opaque.
+//! Numbers travel as strings, so parsing rules live only here. GitLab, GitHub,
+//! issue-notes and mail form values are work data: their `Debug` is opaque.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,6 +16,7 @@ use super::autostart::validate_autostart;
 use super::breaks::{BreakSettings, validate_breaks};
 use super::document::fingerprint;
 use super::issue_notes::validate_issue_notes;
+use super::mail::{Mailbox, validate_mail};
 use super::work_time::validate_work_time;
 use super::{
     DEFAULT_LONG_RUNNING_HOURS, DEFAULT_REFRESH_MINUTES, FieldError, ReminderSettings,
@@ -80,12 +82,53 @@ pub struct IssueNotesForm {
     pub file_name: String,
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteRuleForm {
+    pub from: String,
+    /// Empty is "whatever the age".
+    pub older_than_days: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveRuleForm {
+    pub from: String,
+    pub folder: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailboxForm {
+    pub label: String,
+    pub host: String,
+    /// Empty is the default (993).
+    pub port: String,
+    pub username: String,
+    pub enabled: bool,
+    /// Empty is the server's own Trash folder.
+    pub trash_folder: String,
+    pub delete_rules: Vec<DeleteRuleForm>,
+    pub move_rules: Vec<MoveRuleForm>,
+}
+
+/// No mailboxes is "not configured".
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailForm {
+    pub mailboxes: Vec<MailboxForm>,
+}
+
 opaque_debug!(
     DimensionForm,
     FilterForm,
     GitlabForm,
     GithubForm,
-    IssueNotesForm
+    IssueNotesForm,
+    DeleteRuleForm,
+    MoveRuleForm,
+    MailboxForm,
+    MailForm
 );
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +192,7 @@ pub enum SectionInput {
     Autostart(AutostartForm),
     Breaks(BreaksForm),
     IssueNotes(IssueNotesForm),
+    Mail(MailForm),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,6 +218,7 @@ pub struct SectionViews {
     pub autostart: SectionView<AutostartForm>,
     pub breaks: SectionView<BreaksForm>,
     pub issue_notes: SectionView<IssueNotesForm>,
+    pub mail: SectionView<MailForm>,
 }
 
 /// Collects the invalid blocks and fingerprints while one section is read.
@@ -230,6 +275,7 @@ impl SectionViews {
             autostart: read_autostart(root),
             breaks: read_breaks(root),
             issue_notes: read_issue_notes(root),
+            mail: read_mail(root),
         }
     }
 }
@@ -383,6 +429,48 @@ fn read_issue_notes(root: &Map<String, Value>) -> SectionView<IssueNotesForm> {
     reader.finish(form)
 }
 
+fn mailbox_form(mailbox: Mailbox) -> MailboxForm {
+    let delete_rules = mailbox
+        .rules
+        .delete_rules
+        .into_iter()
+        .map(|rule| DeleteRuleForm {
+            from: rule.from,
+            older_than_days: rule
+                .older_than_days
+                .map(|d| d.to_string())
+                .unwrap_or_default(),
+        })
+        .collect();
+    let move_rules = mailbox
+        .rules
+        .move_rules
+        .into_iter()
+        .map(|rule| MoveRuleForm {
+            from: rule.from,
+            folder: rule.folder,
+        })
+        .collect();
+    MailboxForm {
+        label: mailbox.label,
+        host: mailbox.host,
+        port: mailbox.port.to_string(),
+        username: mailbox.username,
+        enabled: mailbox.enabled,
+        trash_folder: mailbox.trash_folder.unwrap_or_default(),
+        delete_rules,
+        move_rules,
+    }
+}
+
+fn read_mail(root: &Map<String, Value>) -> SectionView<MailForm> {
+    let mut reader = Reader::new(root);
+    let settings = reader.block("mail", validate_mail).unwrap_or_default();
+    reader.finish(MailForm {
+        mailboxes: settings.mailboxes.into_iter().map(mailbox_form).collect(),
+    })
+}
+
 /// Runs the validator of the block `key`, keeping only its errors.
 pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError>> {
     match key {
@@ -397,6 +485,7 @@ pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError
         "autostart" => validate_autostart(block).map(drop),
         "breaks" => validate_breaks(block).map(drop),
         "issueNotes" => validate_issue_notes(block).map(drop),
+        "mail" => validate_mail(block).map(drop),
         _ => Ok(()),
     }
 }
@@ -447,6 +536,69 @@ fn number(input: &str, field: &str, errors: &mut Vec<FieldError>) -> Option<Valu
     }
 }
 
+/// A numeric input of a mailbox or one of its rules, like `number`, with its
+/// place in the nested lists.
+fn nested_number(
+    input: &str,
+    field: &str,
+    path: &[usize],
+    errors: &mut Vec<FieldError>,
+) -> Option<Value> {
+    let mut found = Vec::new();
+    let value = number(input, field, &mut found);
+    errors.extend(found.into_iter().map(|e| FieldError {
+        path: path.to_vec(),
+        ..e
+    }));
+    value
+}
+
+/// An entry of a list: an object even with no keys, so the validator names its
+/// empty fields and no entry is dropped.
+fn entry<const N: usize>(entries: [(&str, Option<Value>); N]) -> Value {
+    object(entries).unwrap_or_else(|| Value::Object(Map::new()))
+}
+
+/// The mailbox at `index` as typed. Surrounding spaces are dropped, except in
+/// folder names, which are the server's.
+fn mailbox_block(form: &MailboxForm, index: usize, errors: &mut Vec<FieldError>) -> Value {
+    let port = nested_number(&form.port, "mail.mailboxes.port", &[index], errors);
+    let delete_rules: Vec<Value> = form
+        .delete_rules
+        .iter()
+        .enumerate()
+        .map(|(rule_index, rule)| {
+            let days = nested_number(
+                &rule.older_than_days,
+                "mail.mailboxes.deleteRules.olderThanDays",
+                &[index, rule_index],
+                errors,
+            );
+            entry([("from", text(rule.from.trim())), ("olderThanDays", days)])
+        })
+        .collect();
+    let move_rules: Vec<Value> = form
+        .move_rules
+        .iter()
+        .map(|rule| {
+            entry([
+                ("from", text(rule.from.trim())),
+                ("folder", text(&rule.folder)),
+            ])
+        })
+        .collect();
+    entry([
+        ("label", text(form.label.trim())),
+        ("host", text(form.host.trim())),
+        ("port", port),
+        ("username", text(form.username.trim())),
+        ("enabled", Some(Value::Bool(form.enabled))),
+        ("trashFolder", text(&form.trash_folder)),
+        ("deleteRules", Some(Value::Array(delete_rules))),
+        ("moveRules", Some(Value::Array(move_rules))),
+    ])
+}
+
 impl SectionInput {
     /// The section's id, as the UI names it; safe to log.
     pub fn name(&self) -> &'static str {
@@ -460,6 +612,7 @@ impl SectionInput {
             SectionInput::Autostart(_) => "autostart",
             SectionInput::Breaks(_) => "breaks",
             SectionInput::IssueNotes(_) => "issueNotes",
+            SectionInput::Mail(_) => "mail",
         }
     }
 
@@ -475,6 +628,7 @@ impl SectionInput {
             SectionInput::Autostart(_) => &["autostart"],
             SectionInput::Breaks(_) => &["breaks"],
             SectionInput::IssueNotes(_) => &["issueNotes"],
+            SectionInput::Mail(_) => &["mail"],
         }
     }
 
@@ -600,6 +754,17 @@ impl SectionInput {
                     ("fileName", text(form.file_name.trim())),
                 ]);
                 vec![("issueNotes", issue_notes)]
+            }
+            SectionInput::Mail(form) => {
+                let mailboxes: Vec<Value> = form
+                    .mailboxes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, mailbox)| mailbox_block(mailbox, index, errors))
+                    .collect();
+                // No mailboxes is no block.
+                let mailboxes = (!mailboxes.is_empty()).then_some(Value::Array(mailboxes));
+                vec![("mail", object([("mailboxes", mailboxes)]))]
             }
         }
     }

@@ -6,13 +6,18 @@ use serde_json::{Map, Value};
 
 /// One bad field of `settings.json`. `field` is the JSON key path relative to
 /// the file (`gitlabFilter.projects.include`), `index` the position in a list.
-/// `message` is Polish and, being `&'static` at construction, never carries the
-/// offending value; neither does `field`, which is built from known keys only.
+/// `path` places a field of nested lists: the list positions from outer to
+/// inner (`mail.mailboxes.deleteRules.from` at `[mailbox, rule]`), with `index`
+/// left `None`. `message` is Polish and, being `&'static` at construction, never
+/// carries the offending value; neither does `field`, which is built from known
+/// keys only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldError {
     pub field: String,
     pub index: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<usize>,
     pub message: String,
 }
 
@@ -21,6 +26,7 @@ impl FieldError {
         FieldError {
             field: field.into(),
             index: None,
+            path: Vec::new(),
             message: message.to_string(),
         }
     }
@@ -29,6 +35,14 @@ impl FieldError {
     pub(super) fn at(field: impl Into<String>, index: usize, message: &'static str) -> Self {
         FieldError {
             index: Some(index),
+            ..FieldError::new(field, message)
+        }
+    }
+
+    /// An error inside nested lists; `path` is outer to inner.
+    pub(super) fn nested(field: impl Into<String>, path: &[usize], message: &'static str) -> Self {
+        FieldError {
+            path: path.to_vec(),
             ..FieldError::new(field, message)
         }
     }

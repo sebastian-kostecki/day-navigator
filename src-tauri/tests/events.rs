@@ -302,6 +302,82 @@ fn upgrade_to_the_break_events_keeps_rows_and_accepts_the_new_values() {
     assert_eq!(count(&store), 7);
 }
 
+/// Change `email-management`: v18 rebuilds `events` for the `mailRun` kind and
+/// the `mail` source. A v17 database keeps its rows and accepts both.
+#[test]
+fn store_v18_upgrade_keeps_events_and_reads_a_mail_run_back() {
+    let (_tmp, dir) = test_store_dir();
+    let pos = schema::MIGRATIONS
+        .iter()
+        .position(|m| m.sql.contains("CREATE TABLE events_v18"))
+        .expect("the mail events migration");
+    assert_eq!(schema::MIGRATIONS[pos].version, 18);
+    let mail_run = || NewEvent::MailRun {
+        trashed: 30,
+        moved: 12,
+        failed_mailboxes: 1,
+    };
+    let mail_error = || NewEvent::SourceError {
+        source: SourceId::Mail,
+        label: "Poczta".to_string(),
+        error_kind: "Auth".to_string(),
+    };
+    let rows_before = {
+        let mut old = Store::open(&dir, &schema::MIGRATIONS[..pos], day(23)).unwrap();
+        assert_eq!(scalar(&old, "PRAGMA user_version"), 17);
+        record(
+            &mut old,
+            day(23),
+            at(23, 8, 0),
+            &[assigned(), ticked(), NewEvent::MicroBreakDone],
+        )
+        .unwrap();
+        // The old CHECKs refuse both new values.
+        assert!(record(&mut old, day(23), at(23, 8, 1), &[mail_run()]).is_err());
+        assert!(record(&mut old, day(23), at(23, 8, 1), &[mail_error()]).is_err());
+        assert_eq!(count(&old), 3);
+        list_today(&old, day(23)).unwrap()
+    };
+
+    let mut store = open(&dir);
+    assert_eq!(
+        scalar(&store, "PRAGMA user_version"),
+        schema::MIGRATIONS.len() as i64
+    );
+    assert_eq!(
+        list_today(&store, day(23)).unwrap().events,
+        rows_before.events
+    );
+
+    record(
+        &mut store,
+        day(23),
+        at(23, 9, 0),
+        &[mail_run(), mail_error()],
+    )
+    .unwrap();
+    let log = list_today(&store, day(23)).unwrap();
+    let views: Vec<&EventView> = log.events.iter().take(2).map(|e| &e.event).collect();
+    assert_eq!(
+        views,
+        [
+            &EventView::SourceError {
+                source_id: SourceId::Mail,
+                label: "Poczta".to_string(),
+                reason: "odmowa logowania".to_string(),
+            },
+            &EventView::MailRun {
+                label: "Poczta".to_string(),
+                title: "do kosza 30, przeniesione 12, błędy 1".to_string(),
+            },
+        ]
+    );
+    assert_eq!(
+        serde_json::to_value(&log.events[1]).unwrap()["kind"],
+        "mailRun"
+    );
+}
+
 #[test]
 fn break_counts_cover_only_todays_break_events() {
     use day_navigator_lib::events::{BreakCounts, break_counts};
@@ -432,6 +508,7 @@ fn every_source_id_round_trips() {
             SourceId::Reminders => "reminders",
             SourceId::Autostart => "autostart",
             SourceId::Breaks => "breaks",
+            SourceId::Mail => "mail",
         }
     }
     let sources = [
@@ -442,6 +519,7 @@ fn every_source_id_round_trips() {
         SourceId::Reminders,
         SourceId::Autostart,
         SourceId::Breaks,
+        SourceId::Mail,
     ];
     let (_tmp, dir) = test_store_dir();
     let mut store = open(&dir);

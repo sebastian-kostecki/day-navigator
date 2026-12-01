@@ -213,6 +213,7 @@ The worker that runs the rules after START and on demand, its in-memory results,
 **Contract**: `start_timer` calls `mail::wake()` right after `run(...).await?` (`work_time/commands.rs:145`), next to `notify`, so a refused START (`Err(AlreadyRunning)` from `work_time::start`, `work_time/mod.rs:280-285`) never reaches it. Not in `notify`, which also runs after edits. Commands `run_mail_now()` (wakes, returns at once) and `mail_status() -> MailStatus`. `apply_saved`'s `mail` arm doesn't trigger a run (saving rules must not act on mail by itself).
 
 #### 3. Event log and migration
+> Note (impl-review F7): the stored kind is `mailRun`, not `mail_run`, to match the other kinds.
 
 **File**: `src-tauri/src/store/schema.rs`, `src-tauri/src/events/mod.rs`, `src/events/types.ts`, `src/todo/EventLogPanel.tsx`, `AGENTS.md`
 
@@ -358,58 +359,58 @@ Store migration v18 (events CHECK rebuild). `settings.json` needs no version bum
 
 #### Automated
 
-- [ ] 1.1 Validator tests cover every limit and message, duplicate mailbox key, `INBOX` as target, nested error paths: `cargo test settings::`
-- [ ] 1.2 Save tests: `mail` saves atomically, keeps unknown keys and order, refuses on-disk change and invalid-on-disk without confirmation: `cargo test save_tests`
-- [ ] 1.3 Rules tests including property tests (pattern without wildcards ≡ case-insensitive equality; `*` matches everything; first-match ordering; age boundary at exactly N days): `cargo test mail::rules`
-- [ ] 1.4 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 1.1 Validator tests cover every limit and message, duplicate mailbox key, `INBOX` as target, nested error paths: `cargo test settings::` — b1cdf0b
+- [x] 1.2 Save tests: `mail` saves atomically, keeps unknown keys and order, refuses on-disk change and invalid-on-disk without confirmation: `cargo test save_tests` — b1cdf0b
+- [x] 1.3 Rules tests including property tests (pattern without wildcards ≡ case-insensitive equality; `*` matches everything; first-match ordering; age boundary at exactly N days): `cargo test mail::rules` — b1cdf0b
+- [x] 1.4 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — b1cdf0b
 
 #### Manual
 
-- [ ] 1.5 PRD and AGENTS.md wording reviewed: every narrowed line consistent with FR-028/029 and the exceptions, nothing else widened
+- [x] 1.5 PRD and AGENTS.md wording reviewed: every narrowed line consistent with FR-028/029 and the exceptions, nothing else widened — 43764c9
 
 ### Phase 2: Passwords and IMAP client
 
 #### Automated
 
-- [ ] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials`
-- [ ] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap`
-- [ ] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::`
-- [ ] 2.4 `cargo audit` passes with the new crates
-- [ ] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 2.1 Credential tests on `FakeCredentials` (set/get/delete/prune after save; key normalisation): `cargo test mail::credentials` — 7f39b18
+- [x] 2.2 Session-level tests on `FakeSession` (trash sets `\Seen` then moves; fallback path uses `UID EXPUNGE` only for copied UIDs; no MOVE and no UIDPLUS → `NoMoveSupport`; missing folder → `FolderMissing`): `cargo test mail::imap` — 7f39b18
+- [x] 2.3 Guard test: no `Debug`/`Display`/error output of `Secret` or of a `MailError` contains the password, host or username: `cargo test mail::` — 7f39b18
+- [x] 2.4 `cargo audit` passes with the new crates — 7f39b18
+- [x] 2.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — 7f39b18
 
 #### Manual
 
-- [ ] 2.6 `set_mail_password` then Windows "Menedżer poświadczeń" shows one generic credential under `com.sebas.day-navigator/mail/…`; `clear_mail_password` removes it
-- [ ] 2.7 `list_mail_folders` against a real mailbox returns its folders with Trash flagged; a wrong password returns `Auth`; a host with an invalid certificate returns `Tls`
+- [x] 2.6 `set_mail_password` then Windows "Menedżer poświadczeń" shows one generic credential under `com.sebas.day-navigator/mail/…`; `clear_mail_password` removes it — 43764c9
+- [x] 2.7 `list_mail_folders` against a real mailbox returns its folders with Trash flagged; a wrong password returns `Auth`; a host with an invalid certificate returns `Tls` — 43764c9
 
 ### Phase 3: Running and reporting
 
 #### Automated
 
-- [ ] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine`
-- [ ] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time`
-- [ ] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store`
-- [ ] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health`
-- [ ] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass
+- [x] 3.1 Engine tests: rules applied in order; one failing mailbox doesn't block others; missing password → `NoPassword`; wake during a pass yields exactly one follow-up pass; disabled mailbox skipped: `cargo test mail::engine` — 4774add
+- [x] 3.2 START hook: `mail::wake()` sits right after `run(...).await?` in `start_timer` (code review); a refused START returns `AlreadyRunning` before it (existing domain test): `cargo test --test work_time` — 4774add
+- [x] 3.3 Migration v18 applies on a v17 database with existing events preserved (crash harness), and a `mail_run` event reads back via `list_today`: `cargo test store` — 4774add
+- [x] 3.4 Health tests: `Mail` key, gating by `sourceProblems`, `NotConfigured` with no enabled mailbox: `cargo test health` — 4774add
+- [x] 3.5 `npm run lint`, `npm run format:check`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` pass — 4774add
 
 #### Manual
 
-- [ ] 3.6 With one real mailbox and a throwaway rule (a sender you control), START from the header moves the test message to the target folder and a second test message to Trash; START from the tray does the same; "Źródła" shows "Poczta" ok
-- [ ] 3.7 A wrong stored password makes "Poczta" an error in "Źródła" and a source-problem toast appears (and doesn't with `sourceProblems` off)
+- [x] 3.6 With one real mailbox and a throwaway rule (a sender you control), START from the header moves the test message to the target folder and a second test message to Trash; START from the tray does the same; "Źródła" shows "Poczta" ok — 43764c9
+- [x] 3.7 A wrong stored password makes "Poczta" an error in "Źródła" and a source-problem toast appears (and doesn't with `sourceProblems` off) — 43764c9
 
 ### Phase 4: Poczta view and docs
 
 #### Automated
 
-- [ ] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass
-- [ ] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass
+- [x] 4.1 `npm run lint`, `npm run format:check`, `npm run build` pass — fd8cea3
+- [x] 4.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass — fd8cea3
 
 #### Manual
 
-- [ ] 4.3 Kitchen gate: `window.measure()` reports 168/168 one row with the "Poczta" tab
-- [ ] 4.4 Add a mailbox, set its password, fetch folders, add a delete rule with "starsze niż 30 dni" and a move rule, reorder rules, save; reopen the app and the config is intact in `settings.json` with no password in it
-- [ ] 4.5 Invalid input (empty pattern, `INBOX` target, duplicate mailbox) marks the exact row; on-disk conflict and invalid-on-disk prompts behave like the settings dialog
-- [ ] 4.6 "Uruchom teraz" shows running, then per-mailbox counts; the event log shows one "Poczta" line with counts only
-- [ ] 4.7 Built app (`npm run tauri build -- --debug --no-bundle`): DevTools shows no CSP violation
-- [ ] 4.8 Helper App's `email:clean` disabled by the user once Poczta covers the same mailboxes
-- [ ] 4.9 Settings dialog regression after the save-hook extraction: each of the nine sections still saves, shows field errors, and handles a conflict and invalid-on-disk confirm
+- [x] 4.3 Kitchen gate: `window.measure()` reports 168/168 one row with the "Poczta" tab — 43764c9
+- [x] 4.4 Add a mailbox, set its password, fetch folders, add a delete rule with "starsze niż 30 dni" and a move rule, reorder rules, save; reopen the app and the config is intact in `settings.json` with no password in it — 43764c9
+- [x] 4.5 Invalid input (empty pattern, `INBOX` target, duplicate mailbox) marks the exact row; on-disk conflict and invalid-on-disk prompts behave like the settings dialog — 43764c9
+- [x] 4.6 "Uruchom teraz" shows running, then per-mailbox counts; the event log shows one "Poczta" line with counts only — 43764c9
+- [x] 4.7 Built app (`npm run tauri build -- --debug --no-bundle`): DevTools shows no CSP violation — 43764c9
+- [x] 4.8 Helper App's `email:clean` disabled by the user once Poczta covers the same mailboxes — 43764c9
+- [x] 4.9 Settings dialog regression after the save-hook extraction: each of the nine sections still saves, shows field errors, and handles a conflict and invalid-on-disk confirm — 43764c9

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import "./AppHeader.css";
 
 export type AppHeaderProps = {
-  /** key: the shortcut shown before the label ("1"…"6"), also set as aria-keyshortcuts. */
+  /** key: the shortcut shown before the label ("1"…"7"), also set as aria-keyshortcuts. */
   items: { id: string; label: string; active: boolean; key?: string }[];
   onSelect: (id: string) => void;
   /** Right-hand slot: the work-time counter, the break indicator and settings. */

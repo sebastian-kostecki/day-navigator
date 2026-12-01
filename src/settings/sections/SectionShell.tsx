@@ -1,10 +1,10 @@
 import type { FormEvent, ReactNode } from "react";
 import { Button, Notice } from "../../components";
 import { unmappedErrors } from "../fieldErrors";
-import type { SectionForms, SectionId } from "../types";
+import type { SectionForms, DialogSectionId } from "../types";
 import type { SectionState } from "../useSettings";
 
-type Props<K extends SectionId> = {
+type Props<K extends DialogSectionId> = {
   id: K;
   section: SectionState<SectionForms[K]>;
   hidden: boolean;
@@ -17,7 +17,7 @@ type Props<K extends SectionId> = {
 };
 
 /** One section: its messages on top, the inputs, and its own "Zapisz". */
-export function SectionShell<K extends SectionId>({
+export function SectionShell<K extends DialogSectionId>({
   id,
   section,
   hidden,

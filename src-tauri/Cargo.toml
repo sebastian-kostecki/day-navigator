@@ -51,10 +51,17 @@ tauri-plugin-log = "2.10"
 log = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
+# IMAP over native-tls (SChannel). The crate's own connector, which has a switch
+# to skip certificate checks, stays compiled out. Pinned: it is a pre-release.
+imap = { version = "=3.0.0-alpha.15", default-features = false }
+# The response types of the `imap` crate; keep the version it uses.
+imap-proto = "0.16"
+native-tls = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Security_Credentials",
   "Win32_System_Diagnostics_Debug",
   "Win32_System_SystemInformation",
   "Win32_UI_Input_KeyboardAndMouse",

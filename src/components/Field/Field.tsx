@@ -30,8 +30,8 @@ type TextareaField = FieldBase &
 
 type SelectField = FieldBase &
   Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "className"> & {
-    /** Renders a select with these options. */
-    options: string[];
+    /** Renders a select with these options; a string is its own label. */
+    options: (string | { value: string; label: string })[];
     multiline?: false;
   };
 
@@ -52,11 +52,14 @@ export function Field(props: FieldProps) {
     void [label, grow, _id, className, multiline];
     control = (
       <select id={id} className="dn-input" {...rest}>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
+        {options.map((o) => {
+          const option = typeof o === "string" ? { value: o, label: o } : o;
+          return (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          );
+        })}
       </select>
     );
   } else {

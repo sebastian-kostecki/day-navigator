@@ -10,8 +10,8 @@ const SWITCHES = [
   },
   {
     key: "sourceProblems",
-    label: "Problemy ze źródłami (GitLab, GitHub)",
-    hint: "Gdy GitLab lub GitHub przestaje działać i gdy wraca.",
+    label: "Problemy ze źródłami (GitLab, GitHub, Poczta)",
+    hint: "Gdy GitLab, GitHub lub Poczta przestaje działać i gdy wraca.",
   },
   {
     key: "daySummary",

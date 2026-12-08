@@ -460,10 +460,10 @@ Migration v19 rebuilds `events` (today's rows only). Back up the database before
 
 #### Automated
 
-- [ ] 1.1 Validator tests for the `report` block pass
-- [ ] 1.2 Save tests cover the `report` section
-- [ ] 1.3 npm lint, format check and build pass
-- [ ] 1.4 cargo fmt and clippy pass
+- [x] 1.1 Validator tests for the `report` block pass — 2280c64
+- [x] 1.2 Save tests cover the `report` section — 2280c64
+- [x] 1.3 npm lint, format check and build pass — 2280c64
+- [x] 1.4 cargo fmt and clippy pass — 2280c64
 
 #### Manual
 

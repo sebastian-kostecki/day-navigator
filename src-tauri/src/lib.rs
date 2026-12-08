@@ -16,6 +16,7 @@ pub mod issue_notes;
 pub mod mail;
 pub mod new_assignments;
 pub mod own_tasks;
+pub mod report;
 pub mod runtime;
 pub mod settings;
 pub mod settings_file;
@@ -265,6 +266,7 @@ pub fn run() {
             set_own_task_done,
             own_task_default_space,
             day_summary::commands::day_summary,
+            report::commands::report_preview,
             todo::commands::list_todo,
             todo::commands::add_todo_own_task,
             todo::commands::add_todo_gitlab_item,

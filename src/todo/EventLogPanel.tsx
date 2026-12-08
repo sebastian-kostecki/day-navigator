@@ -52,6 +52,8 @@ function rowOf(e: EventEntry): Row {
       return { label: "Pominięta długa przerwa", subject: null, tone: "plain" };
     case "mailRun":
       return { label: e.label, subject: e.title, tone: "plain" };
+    case "reportSent":
+      return { label: "Wysłano raport", subject: e.title, tone: "plain" };
   }
 }
 

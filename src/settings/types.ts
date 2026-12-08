@@ -13,7 +13,8 @@ export type SectionId =
   | "autostart"
   | "breaks"
   | "issueNotes"
-  | "mail";
+  | "mail"
+  | "report";
 
 /** A section of the settings dialog; `mail` is edited only from "Poczta". */
 export type DialogSectionId = Exclude<SectionId, "mail">;
@@ -108,6 +109,27 @@ export type MailboxForm = {
 /** No mailboxes is "not configured". */
 export type MailForm = { mailboxes: MailboxForm[] };
 
+export type SmtpSecurity = "tls" | "starttls";
+
+/** Everything empty (the subject may keep its default) is "not configured". */
+export type ReportForm = {
+  mailboxHost: string;
+  mailboxUsername: string;
+  smtpHost: string;
+  smtpPort: string;
+  security: SmtpSecurity;
+  /** Empty is the mailbox username. */
+  from: string;
+  recipients: string[];
+  /** May hold `{date}`. */
+  subject: string;
+  /** Plain text. */
+  footer: string;
+};
+
+/** A saved "Poczta" mailbox the report can be sent from. */
+export type MailboxOption = { host: string; username: string; label: string };
+
 /** Payload of the `settings-changed` event. */
 export type SettingsChanged = { section: SectionId };
 
@@ -123,6 +145,7 @@ export type SectionForms = {
   breaks: BreaksForm;
   issueNotes: IssueNotesForm;
   mail: MailForm;
+  report: ReportForm;
 };
 
 export type SectionView<F> = {
@@ -134,11 +157,16 @@ export type SectionView<F> = {
   fingerprints: Record<string, string>;
 };
 
+export type ReportSectionView = SectionView<ReportForm> & {
+  /** Of the saved `mail` block. */
+  mailboxOptions: MailboxOption[];
+};
+
 export type FileState = "present" | "missing";
 
 export type SettingsView = {
   file: FileState;
-  sections: { [K in SectionId]: SectionView<SectionForms[K]> };
+  sections: { [K in SectionId]: SectionView<SectionForms[K]> } & { report: ReportSectionView };
 };
 
 /** `section` is the tag, `form` the content. */

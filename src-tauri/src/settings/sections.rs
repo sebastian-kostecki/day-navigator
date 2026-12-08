@@ -1,10 +1,11 @@
-//! The sections the settings writer knows: the nine of the settings dialog and
+//! The sections the settings writer knows: the ten of the settings dialog and
 //! `mail`, edited from "Poczta". Which blocks each one owns, what its form
 //! holds, how a form is read from the file and how it becomes blocks again.
 //! Every block is checked by the validator its loader uses.
 //!
 //! Numbers travel as strings, so parsing rules live only here. GitLab, GitHub,
-//! issue-notes and mail form values are work data: their `Debug` is opaque.
+//! issue-notes, mail and report form values are work data: their `Debug` is
+//! opaque.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -17,6 +18,7 @@ use super::breaks::{BreakSettings, validate_breaks};
 use super::document::fingerprint;
 use super::issue_notes::validate_issue_notes;
 use super::mail::{Mailbox, validate_mail};
+use super::report::{DEFAULT_REPORT_SUBJECT, SmtpSecurity, validate_report};
 use super::work_time::validate_work_time;
 use super::{
     DEFAULT_LONG_RUNNING_HOURS, DEFAULT_REFRESH_MINUTES, FieldError, ReminderSettings,
@@ -119,7 +121,36 @@ pub struct MailForm {
     pub mailboxes: Vec<MailboxForm>,
 }
 
+/// Everything empty (the subject may keep its default) is "not configured".
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportForm {
+    pub mailbox_host: String,
+    pub mailbox_username: String,
+    pub smtp_host: String,
+    pub smtp_port: String,
+    /// `tls` or `starttls`.
+    pub security: String,
+    /// Empty is the mailbox username.
+    pub from: String,
+    pub recipients: Vec<String>,
+    pub subject: String,
+    pub footer: String,
+}
+
+/// A saved "Poczta" mailbox the report can be sent from. The label is shown
+/// only, never stored in `report`.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailboxOption {
+    pub host: String,
+    pub username: String,
+    pub label: String,
+}
+
 opaque_debug!(
+    ReportForm,
+    MailboxOption,
     DimensionForm,
     FilterForm,
     GitlabForm,
@@ -193,6 +224,7 @@ pub enum SectionInput {
     Breaks(BreaksForm),
     IssueNotes(IssueNotesForm),
     Mail(MailForm),
+    Report(ReportForm),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -204,6 +236,17 @@ pub struct SectionView<F> {
     pub invalid_blocks: Vec<String>,
     /// One per block of the section.
     pub fingerprints: BTreeMap<String, String>,
+}
+
+/// A [`SectionView`] of `report`, plus the mailboxes to choose from.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportSectionView {
+    pub form: ReportForm,
+    pub invalid_blocks: Vec<String>,
+    pub fingerprints: BTreeMap<String, String>,
+    /// Of the saved `mail` block; empty when it is absent or invalid.
+    pub mailbox_options: Vec<MailboxOption>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -219,6 +262,7 @@ pub struct SectionViews {
     pub breaks: SectionView<BreaksForm>,
     pub issue_notes: SectionView<IssueNotesForm>,
     pub mail: SectionView<MailForm>,
+    pub report: ReportSectionView,
 }
 
 /// Collects the invalid blocks and fingerprints while one section is read.
@@ -276,6 +320,7 @@ impl SectionViews {
             breaks: read_breaks(root),
             issue_notes: read_issue_notes(root),
             mail: read_mail(root),
+            report: read_report(root),
         }
     }
 }
@@ -471,6 +516,99 @@ fn read_mail(root: &Map<String, Value>) -> SectionView<MailForm> {
     })
 }
 
+fn read_report(root: &Map<String, Value>) -> ReportSectionView {
+    let mut reader = Reader::new(root);
+    let settings = reader.block("report", validate_report).flatten();
+    let form = match settings {
+        Some(s) => ReportForm {
+            mailbox_host: s.mailbox_host,
+            mailbox_username: s.mailbox_username,
+            smtp_host: s.smtp_host,
+            smtp_port: s.smtp_port.to_string(),
+            security: s.security.as_str().to_string(),
+            from: s.from.unwrap_or_default(),
+            recipients: s.recipients,
+            subject: s.subject,
+            footer: s.footer,
+        },
+        None => ReportForm {
+            mailbox_host: String::new(),
+            mailbox_username: String::new(),
+            smtp_host: String::new(),
+            smtp_port: String::new(),
+            security: SmtpSecurity::Starttls.as_str().to_string(),
+            from: String::new(),
+            recipients: Vec::new(),
+            subject: DEFAULT_REPORT_SUBJECT.to_string(),
+            footer: String::new(),
+        },
+    };
+    // Not a block of this section: no fingerprint and no invalid mark.
+    let mail = root.get("mail").and_then(|b| validate_mail(b).ok());
+    let mailbox_options = mail
+        .unwrap_or_default()
+        .mailboxes
+        .into_iter()
+        .map(|mailbox| MailboxOption {
+            host: mailbox.host,
+            username: mailbox.username,
+            label: mailbox.label,
+        })
+        .collect();
+    let view = reader.finish(form);
+    ReportSectionView {
+        form: view.form,
+        invalid_blocks: view.invalid_blocks,
+        fingerprints: view.fingerprints,
+        mailbox_options,
+    }
+}
+
+/// The `report` block as typed. A port that is no number stays as text, so the
+/// validator reports the field once.
+fn report_block(form: &ReportForm) -> Option<Value> {
+    let smtp_host = form.smtp_host.trim();
+    let port = form.smtp_port.trim();
+    let from = form.from.trim();
+    let recipients: Vec<String> = form
+        .recipients
+        .iter()
+        .map(|r| r.trim().to_string())
+        .collect();
+    // The security mode alone configures nothing, and neither does the subject
+    // the empty form starts with.
+    let unconfigured = form.mailbox_host.is_empty()
+        && form.mailbox_username.is_empty()
+        && smtp_host.is_empty()
+        && port.is_empty()
+        && from.is_empty()
+        && recipients.is_empty()
+        && form.footer.is_empty()
+        && (form.subject.is_empty() || form.subject == DEFAULT_REPORT_SUBJECT);
+    if unconfigured {
+        return None;
+    }
+    let smtp_port = port
+        .parse::<u64>()
+        .ok()
+        .map(Value::from)
+        .or_else(|| text(port));
+    let mailbox = object([
+        ("host", text(&form.mailbox_host)),
+        ("username", text(&form.mailbox_username)),
+    ]);
+    object([
+        ("mailbox", mailbox),
+        ("smtpHost", text(smtp_host)),
+        ("smtpPort", smtp_port),
+        ("security", text(&form.security)),
+        ("from", text(from)),
+        ("recipients", list(&recipients)),
+        ("subject", text(&form.subject)),
+        ("footer", text(&form.footer)),
+    ])
+}
+
 /// Runs the validator of the block `key`, keeping only its errors.
 pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError>> {
     match key {
@@ -486,6 +624,7 @@ pub(super) fn check_block(key: &str, block: &Value) -> Result<(), Vec<FieldError
         "breaks" => validate_breaks(block).map(drop),
         "issueNotes" => validate_issue_notes(block).map(drop),
         "mail" => validate_mail(block).map(drop),
+        "report" => validate_report(block).map(drop),
         _ => Ok(()),
     }
 }
@@ -613,6 +752,7 @@ impl SectionInput {
             SectionInput::Breaks(_) => "breaks",
             SectionInput::IssueNotes(_) => "issueNotes",
             SectionInput::Mail(_) => "mail",
+            SectionInput::Report(_) => "report",
         }
     }
 
@@ -629,6 +769,7 @@ impl SectionInput {
             SectionInput::Breaks(_) => &["breaks"],
             SectionInput::IssueNotes(_) => &["issueNotes"],
             SectionInput::Mail(_) => &["mail"],
+            SectionInput::Report(_) => &["report"],
         }
     }
 
@@ -766,6 +907,7 @@ impl SectionInput {
                 let mailboxes = (!mailboxes.is_empty()).then_some(Value::Array(mailboxes));
                 vec![("mail", object([("mailboxes", mailboxes)]))]
             }
+            SectionInput::Report(form) => vec![("report", report_block(form))],
         }
     }
 }

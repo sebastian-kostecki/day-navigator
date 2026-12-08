@@ -31,10 +31,20 @@ const FILLED: &str = r#"{
   "autostart": {"enabled": true},
   "breaks": {"microEveryMinutes": 25, "headsUp": false},
   "issueNotes": {"folder": "C:\\Notes\\Issues", "fileName": "{iid} {title}"},
+  "report": {
+    "mailbox": {"host": "imap.example.test", "username": "anna@example.test"},
+    "smtpHost": "smtp.example.test",
+    "smtpPort": 587,
+    "security": "starttls",
+    "from": null,
+    "recipients": ["lead@example.test"],
+    "subject": "Raport: {date}",
+    "footer": "Anna\nZespół"
+  },
   "mine": [1, 2]
 }"#;
 
-const SECTIONS: [&str; 10] = [
+const SECTIONS: [&str; 11] = [
     "gitlab",
     "github",
     "todo",
@@ -45,6 +55,7 @@ const SECTIONS: [&str; 10] = [
     "breaks",
     "issueNotes",
     "mail",
+    "report",
 ];
 
 fn setup(text: &str) -> (TempDir, PathBuf) {
@@ -84,6 +95,7 @@ fn request(view: &SettingsView, name: &str) -> SaveRequest {
         "breaks" => of!(breaks, Breaks),
         "issueNotes" => of!(issue_notes, IssueNotes),
         "mail" => of!(mail, Mail),
+        "report" => of!(report, Report),
         other => panic!("unknown section {other}"),
     };
     assert_eq!(section.name(), name);
@@ -179,7 +191,16 @@ fn everything(path: &Path) -> String {
             m.mailboxes.into_iter().map(of).collect::<Vec<_>>()
         }),
     );
-    format!("{first:?} {second:?}")
+    let report = load_report(path).map(|settings| {
+        settings.map(|r| {
+            (
+                (r.mailbox_host, r.mailbox_username),
+                (r.smtp_host, r.smtp_port, r.security),
+                (r.from, r.recipients, r.subject, r.footer),
+            )
+        })
+    });
+    format!("{first:?} {second:?} {report:?}")
 }
 
 #[test]
@@ -277,6 +298,20 @@ fn a_missing_file_shows_the_defaults_and_is_not_created() {
         ),
         ("issueNotes", json!({"folder": "", "fileName": ""})),
         ("mail", json!({"mailboxes": []})),
+        (
+            "report",
+            json!({
+                "mailboxHost": "",
+                "mailboxUsername": "",
+                "smtpHost": "",
+                "smtpPort": "",
+                "security": "starttls",
+                "from": "",
+                "recipients": [],
+                "subject": "Raport: {date}",
+                "footer": ""
+            }),
+        ),
     ];
     for (name, form) in defaults {
         assert_eq!(sections[name]["form"], form, "{name}");
@@ -365,6 +400,7 @@ fn an_empty_host_or_empty_repos_removes_the_block() {
             "autostart",
             "breaks",
             "issueNotes",
+            "report",
             "mine"
         ]
     );
@@ -1104,4 +1140,188 @@ fn the_mail_request_deserializes_from_the_ui_shape_and_hides_values_in_debug() {
         first.delete_rules, first.move_rules
     );
     assert!(!shown.contains(MARKER), "{shown}");
+}
+
+/// Fills every field of an empty report form.
+fn set_report(form: &mut ReportForm) {
+    form.mailbox_host = "mail.example.test".into();
+    form.mailbox_username = "anna@example.test".into();
+    form.smtp_host = " smtp.example.test ".into();
+    form.smtp_port = " 465 ".into();
+    form.security = "tls".into();
+    form.from = " raport@example.test ".into();
+    form.recipients = vec![" lead@example.test ".into(), "team@example.test".into()];
+    form.subject = "Dzień {date}".into();
+    form.footer = "Anna\nZespół".into();
+}
+
+#[test]
+fn the_report_section_saves_atomically_reads_back_and_keeps_the_rest() {
+    let (dir, path) = setup(MAIL);
+    let before = on_disk(&path);
+    let edit = edit!(Report, |form| {
+        set_report(form);
+    });
+    let result = save_edited(&path, "report", edit).unwrap();
+    let after = on_disk(&path);
+    assert_eq!(
+        after["report"],
+        json!({
+            "mailbox": {"host": "mail.example.test", "username": "anna@example.test"},
+            "smtpHost": "smtp.example.test",
+            "smtpPort": 465,
+            "security": "tls",
+            "from": "raport@example.test",
+            "recipients": ["lead@example.test", "team@example.test"],
+            "subject": "Dzień {date}",
+            "footer": "Anna\nZespół"
+        })
+    );
+    // Unknown top-level keys and the top-level order stay; a new block goes last.
+    let mut order = keys(&before);
+    order.push("report".to_string());
+    assert_eq!(keys(&after), order);
+    for key in keys(&before) {
+        assert_eq!(after[&key], before[&key], "{key}");
+    }
+    // The transient file is gone.
+    assert!(!dir.path().join("settings.json.tmp").exists());
+    assert_eq!(load_report(&path).unwrap().unwrap().smtp_port, 465);
+    let report = &result.view.sections.report;
+    assert_eq!(report.form.smtp_port, "465");
+    assert_eq!(report.form.from, "raport@example.test");
+}
+
+#[test]
+fn the_report_view_offers_the_saved_mailboxes() {
+    let (_dir, path) = setup(MAIL);
+    let view = serde_json::to_value(read_view(&path).unwrap()).unwrap();
+    assert_eq!(
+        view["sections"]["report"]["mailboxOptions"],
+        json!([{
+            "host": "mail.example.test",
+            "username": "anna@example.test",
+            "label": "Testowa"
+        }])
+    );
+    // Only the report block counts for a conflict, not the mailboxes.
+    assert_eq!(
+        view["sections"]["report"]["fingerprints"],
+        json!({"report": "absent"})
+    );
+    for text in [r#"{"version":1}"#, r#"{"version":1,"mail":"nope"}"#] {
+        let (_dir, path) = setup(text);
+        let view = read_view(&path).unwrap();
+        assert!(view.sections.report.mailbox_options.is_empty(), "{text}");
+        assert!(view.sections.report.invalid_blocks.is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn an_emptied_report_form_removes_the_block() {
+    let (_dir, path) = setup(FILLED);
+    let edit = edit!(Report, |form| {
+        form.mailbox_host = String::new();
+        form.mailbox_username = String::new();
+        form.smtp_host = String::new();
+        form.smtp_port = String::new();
+        form.security = "tls".into();
+        form.recipients.clear();
+        form.footer = String::new();
+    });
+    save_edited(&path, "report", edit).unwrap();
+    let after = on_disk(&path);
+    assert!(after.get("report").is_none());
+    assert_eq!(after["mine"], json!([1, 2]));
+}
+
+#[test]
+fn bad_report_values_are_field_errors_and_nothing_is_written() {
+    let (_dir, path) = setup(FILLED);
+    let edit = edit!(Report, |form| {
+        form.smtp_port = MARKER.into();
+        form.subject = format!("{MARKER}\r\nBcc: x@example.test");
+        form.recipients.push(MARKER.into());
+    });
+    let err = save_edited(&path, "report", edit).unwrap_err();
+    assert_no_marker(&err);
+    let SaveSettingsError::Invalid { fields } = &err else {
+        panic!("expected Invalid, got {err:?}");
+    };
+    let mut places: Vec<(&str, Option<usize>)> =
+        fields.iter().map(|f| (f.field.as_str(), f.index)).collect();
+    places.sort();
+    assert_eq!(
+        places,
+        [
+            ("report.recipients", Some(1)),
+            ("report.smtpPort", None),
+            ("report.subject", None),
+        ]
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), FILLED);
+}
+
+#[test]
+fn a_report_block_changed_on_disk_is_a_conflict() {
+    let (_dir, path) = setup(FILLED);
+    let request = request(&read_view(&path).unwrap(), "report");
+    let edited = FILLED.replace("lead@example.test", "other@example.test");
+    assert_ne!(edited, FILLED);
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(
+        save(&path, &request).unwrap_err(),
+        SaveSettingsError::Conflict {
+            blocks: vec!["report".to_string()]
+        }
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+}
+
+#[test]
+fn an_invalid_report_block_on_disk_needs_a_confirmation() {
+    let text = format!(r#"{{"version":1,"report":"{MARKER}","todo":{{"limit":3}}}}"#);
+    let (_dir, path) = setup(&text);
+    let view = read_view(&path).unwrap();
+    assert_eq!(view.sections.report.invalid_blocks, ["report"]);
+    let mut request = request(&view, "report");
+    let SectionInput::Report(form) = &mut request.section else {
+        panic!("wrong section");
+    };
+    set_report(form);
+    let err = save(&path, &request).unwrap_err();
+    assert_eq!(
+        err,
+        SaveSettingsError::InvalidOnDisk {
+            blocks: vec!["report".to_string()]
+        }
+    );
+    assert_no_marker(&err);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    request.replace_invalid = true;
+    save(&path, &request).unwrap();
+    assert!(load_report(&path).unwrap().is_some());
+    assert_eq!(on_disk(&path)["todo"], json!({"limit": 3}));
+}
+
+#[test]
+fn the_report_request_deserializes_from_the_ui_shape_and_hides_values_in_debug() {
+    let request: SaveRequest = serde_json::from_value(json!({
+        "section": {"section": "report", "form": {
+            "mailboxHost": MARKER,
+            "mailboxUsername": MARKER,
+            "smtpHost": MARKER,
+            "smtpPort": "587",
+            "security": "starttls",
+            "from": MARKER,
+            "recipients": [MARKER],
+            "subject": MARKER,
+            "footer": MARKER
+        }},
+        "fingerprints": {"report": "absent"},
+        "replaceInvalid": false
+    }))
+    .unwrap();
+    assert_eq!(request.section.name(), "report");
+    assert!(!format!("{request:?}").contains(MARKER));
 }

@@ -403,6 +403,32 @@ INSERT INTO events_v18 SELECT id, at, kind, item_source, item_kind, reference, t
 DROP TABLE events;
 ALTER TABLE events_v18 RENAME TO events;",
     },
+    // v19 (change `send-report`): the event log learns the `reportSent` kind (a
+    // title built from the report's counts only). The table is rebuilt as in v18.
+    Migration {
+        version: 19,
+        sql: "CREATE TABLE events_v19 (
+  id           INTEGER PRIMARY KEY,
+  at           TEXT    NOT NULL,
+  kind         TEXT    NOT NULL CHECK (kind IN
+    ('assigned','ticked','removed','closedInSource',
+     'workStarted','workStopped','sourceError','sourceRecovered',
+     'microBreakDone','longBreakDone','microBreakSkipped','longBreakSkipped',
+     'mailRun','reportSent')),
+  item_source  TEXT    CHECK (item_source IN ('own','gitlab','github')),
+  item_kind    TEXT    CHECK (item_kind IN ('issue','mergeRequest')),
+  reference    TEXT,
+  title        TEXT    CHECK (title IS NULL OR length(title) <= 300),
+  source_id    TEXT    CHECK (source_id IN
+    ('settings','app-data','gitlab','github','reminders','autostart','breaks','mail')),
+  source_label TEXT,
+  error_kind   TEXT
+);
+INSERT INTO events_v19 SELECT id, at, kind, item_source, item_kind, reference, title,
+  source_id, source_label, error_kind FROM events;
+DROP TABLE events;
+ALTER TABLE events_v19 RENAME TO events;",
+    },
 ];
 
 /// Versions must start at 1 and rise by exactly 1.
@@ -440,5 +466,59 @@ mod tests {
         assert!(validate(&[]).is_ok());
         assert!(validate(&[m(1), m(2), m(3)]).is_ok());
         assert!(validate(MIGRATIONS).is_ok());
+    }
+
+    /// Change `send-report`: v19 rebuilds `events` for the `reportSent` kind. A
+    /// v18 database keeps its rows and accepts it.
+    #[test]
+    fn v19_upgrade_keeps_events_and_reads_a_sent_report_back() {
+        use crate::events::{EventView, NewEvent, list_today, record};
+        use crate::store::Store;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("data");
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
+        let at = |h| today.and_hms_opt(h, 0, 0).unwrap();
+        let sent = || NewEvent::ReportSent { done: 3, next: 2 };
+        let pos = MIGRATIONS
+            .iter()
+            .position(|m| m.sql.contains("CREATE TABLE events_v19"))
+            .expect("the report events migration");
+        assert_eq!(MIGRATIONS[pos].version, 19);
+        let before = {
+            let mut old = Store::open(&dir, &MIGRATIONS[..pos], today).unwrap();
+            assert_eq!(old.schema_version().unwrap(), 18);
+            let mail_run = NewEvent::MailRun {
+                trashed: 1,
+                moved: 2,
+                failed_mailboxes: 0,
+            };
+            record(
+                &mut old,
+                today,
+                at(8),
+                &[NewEvent::WorkStarted, mail_run, NewEvent::MicroBreakDone],
+            )
+            .unwrap();
+            assert!(record(&mut old, today, at(9), &[sent()]).is_err());
+            list_today(&old, today).unwrap().events
+        };
+        assert_eq!(before.len(), 3);
+
+        let mut store = Store::open(&dir, MIGRATIONS, today).unwrap();
+        assert_eq!(store.schema_version().unwrap() as usize, MIGRATIONS.len());
+        assert_eq!(list_today(&store, today).unwrap().events, before);
+        record(&mut store, today, at(9), &[sent()]).unwrap();
+        let log = list_today(&store, today).unwrap();
+        assert_eq!(
+            log.events[0].event,
+            EventView::ReportSent {
+                title: "Raport: 3 zrobione, 2 dalej".to_string()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(&log.events[0]).unwrap()["kind"],
+            "reportSent"
+        );
     }
 }

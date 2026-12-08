@@ -58,6 +58,7 @@ fn all_validators(block: &Value) -> Vec<(&'static str, Result<(), Vec<FieldError
         ("breaks", validate_breaks(block).map(drop)),
         ("issueNotes", validate_issue_notes(block).map(drop)),
         ("mail", validate_mail(block).map(drop)),
+        ("report", validate_report(block).map(drop)),
     ]
 }
 
@@ -368,6 +369,223 @@ fn notices_report_every_field() {
             at("notices.sourceProblems")
         ]
     );
+}
+
+fn report_json() -> Value {
+    json!({
+        "mailbox": {"host": "imap.example.test", "username": "anna@example.test"},
+        "smtpHost": "smtp.example.test",
+        "smtpPort": 587,
+        "security": "starttls",
+        "from": null,
+        "recipients": ["lead@example.test"],
+        "subject": "Raport: {date}",
+        "footer": "Anna\nZespół"
+    })
+}
+
+/// A valid `report` block with `key` set to `value`.
+fn report_with(key: &str, value: Value) -> Value {
+    let mut block = report_json();
+    block[key] = value;
+    block
+}
+
+#[test]
+fn report_accepts_a_full_block() {
+    let settings = validate_report(&report_json()).unwrap().unwrap();
+    assert_eq!(settings.mailbox_host, "imap.example.test");
+    assert_eq!(settings.mailbox_username, "anna@example.test");
+    assert_eq!(settings.smtp_host, "smtp.example.test");
+    assert_eq!(settings.smtp_port, 587);
+    assert_eq!(settings.security, SmtpSecurity::Starttls);
+    assert_eq!(settings.from, None);
+    assert_eq!(settings.recipients, ["lead@example.test"]);
+    assert_eq!(settings.subject, "Raport: {date}");
+    assert_eq!(settings.footer, "Anna\nZespół");
+    let shown = format!("{settings:?}");
+    assert!(
+        !shown.contains("example") && !shown.contains("Anna"),
+        "{shown}"
+    );
+    assert_eq!(validate_report(&Value::Null), Ok(None));
+}
+
+#[test]
+fn report_accepts_the_edges_of_every_field() {
+    // 64 before the `@` and labels of at most 63 after it.
+    let domain = |last| format!("{0}.{0}.{1}", "b".repeat(63), "c".repeat(last));
+    let longest_address = format!("{}@{}", "a".repeat(64), domain(61));
+    assert_eq!(longest_address.chars().count(), 254);
+    let twenty: Vec<String> = (0..20).map(|i| format!("r{i}@example.test")).collect();
+    for (key, value) in [
+        ("smtpPort", json!(1)),
+        ("smtpPort", json!(65_535)),
+        ("security", json!("tls")),
+        ("from", json!("raport@example.test")),
+        ("from", json!(longest_address)),
+        ("recipients", json!(twenty)),
+        ("subject", json!("x")),
+        ("subject", json!("ż".repeat(200))),
+        ("subject", json!("{date} / {date}")),
+        ("footer", json!("ż".repeat(1000))),
+        ("footer", json!("")),
+        ("footer", Value::Null),
+    ] {
+        let block = report_with(key, value.clone());
+        assert!(validate_report(&block).is_ok(), "{key} {value}");
+    }
+}
+
+#[test]
+fn report_refuses_each_bad_field() {
+    let domain = format!("{0}.{0}.{1}", "b".repeat(63), "c".repeat(62));
+    let long_address = format!("{}@{domain}", "a".repeat(64));
+    assert_eq!(long_address.chars().count(), 255);
+    let marked = format!("{MARKER}@example.test");
+    for (key, value) in [
+        ("mailbox", Value::Null),
+        ("mailbox", json!(MARKER)),
+        ("mailbox", json!({"host": "imap.example.test"})),
+        ("mailbox", json!({"host": "", "username": MARKER})),
+        ("mailbox", json!({"host": MARKER, "username": "  "})),
+        (
+            "mailbox",
+            json!({"host": MARKER, "username": "anna", MARKER: 1}),
+        ),
+        ("smtpHost", Value::Null),
+        ("smtpHost", json!("")),
+        ("smtpHost", json!(format!("smtp://{MARKER}"))),
+        ("smtpHost", json!(format!("{MARKER}:587"))),
+        ("smtpPort", Value::Null),
+        ("smtpPort", json!(0)),
+        ("smtpPort", json!(65_536)),
+        ("smtpPort", json!(-1)),
+        ("smtpPort", json!(587.5)),
+        ("smtpPort", json!("587")),
+        ("security", Value::Null),
+        ("security", json!("none")),
+        ("security", json!("TLS")),
+        ("security", json!(MARKER)),
+        ("from", json!("")),
+        ("from", json!(5)),
+        ("from", json!(MARKER)),
+        ("from", json!(format!("{marked}\r\nBcc: x@example.test"))),
+        ("from", json!(format!("{marked}\n"))),
+        ("from", json!(format!("{MARKER}@a@example.test"))),
+        ("from", json!(format!("{MARKER} x@example.test"))),
+        ("from", json!(long_address)),
+        ("from", json!(format!("{marked};"))),
+        ("subject", Value::Null),
+        ("subject", json!("")),
+        ("subject", json!("   ")),
+        ("subject", json!(5)),
+        ("subject", json!("ż".repeat(201))),
+        ("subject", json!(format!("{MARKER}\r\nBcc: x@example.test"))),
+        ("subject", json!(format!("{MARKER}\r"))),
+        ("subject", json!(format!("{MARKER}\n"))),
+        ("subject", json!(format!("{MARKER} {{user}}"))),
+        ("subject", json!(format!("{MARKER} {{Date}}"))),
+        ("subject", json!(format!("{MARKER} {{date"))),
+        ("subject", json!(format!("{MARKER} {{date}}}}"))),
+        ("footer", json!(5)),
+        ("footer", json!("ż".repeat(1001))),
+    ] {
+        let block = report_with(key, value.clone());
+        assert_eq!(
+            places(validate_report(&block)),
+            [at(&format!("report.{key}"))],
+            "{key} {value}"
+        );
+    }
+}
+
+#[test]
+fn report_needs_a_from_when_the_username_is_not_an_address() {
+    let mut block = report_with(
+        "mailbox",
+        json!({"host": "imap.example.test", "username": MARKER}),
+    );
+    assert_eq!(places(validate_report(&block)), [at("report.from")]);
+    block["from"] = json!("raport@example.test");
+    assert!(validate_report(&block).is_ok());
+}
+
+#[test]
+fn report_checks_the_recipient_list() {
+    for recipients in [
+        Value::Null,
+        json!([]),
+        json!(MARKER),
+        json!(
+            (0..21)
+                .map(|i| format!("r{i}@example.test"))
+                .collect::<Vec<_>>()
+        ),
+    ] {
+        let block = report_with("recipients", recipients.clone());
+        assert_eq!(
+            places(validate_report(&block)),
+            [at("report.recipients")],
+            "{recipients}"
+        );
+    }
+    let block = report_with(
+        "recipients",
+        json!([
+            "lead@example.test",
+            MARKER,
+            "@example.test",
+            format!("{MARKER}@"),
+            format!("{MARKER} @example.test"),
+            5,
+            "LEAD@Example.Test",
+        ]),
+    );
+    let bad: Vec<_> = (1..7).map(|i| entry("report.recipients", i)).collect();
+    assert_eq!(places(validate_report(&block)), bad);
+}
+
+#[test]
+fn report_reports_every_bad_field_together() {
+    assert_eq!(
+        places(validate_report(&json!({}))),
+        [
+            at("report.mailbox"),
+            at("report.recipients"),
+            at("report.security"),
+            at("report.smtpHost"),
+            at("report.smtpPort"),
+            at("report.subject"),
+        ]
+    );
+}
+
+#[test]
+fn the_report_loader_reads_only_its_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    assert_eq!(load_report(&path), Ok(None));
+    for text in [r#"{"version":1}"#, r#"{"version":1,"report":null}"#] {
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(load_report(&path), Ok(None), "{text}");
+    }
+    let file = json!({"version": 1, "todo": "nope", "report": report_json()});
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(file.to_string().as_bytes());
+    std::fs::write(&path, bytes).unwrap();
+    assert!(load_report(&path).unwrap().is_some());
+    for text in [
+        "{ not json",
+        r#"{"report":null}"#,
+        r#"{"version":2}"#,
+        r#"{"version":1,"report":"nope"}"#,
+    ] {
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(load_report(&path), Err(ReportSettingsInvalid), "{text}");
+    }
+    // A directory where the file should be: unreadable, not "missing".
+    assert_eq!(load_report(dir.path()), Err(ReportSettingsInvalid));
 }
 
 #[test]

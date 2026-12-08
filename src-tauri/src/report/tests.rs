@@ -102,9 +102,9 @@ fn ids(ids: &[i64]) -> BTreeSet<i64> {
 
 /// The part of the HTML under one section heading, up to the next one.
 fn section<'a>(html: &'a str, heading: &str) -> &'a str {
-    let start = html.find(&format!("<h3>{heading}</h3>")).unwrap();
-    let rest = &html[start + 4..];
-    &rest[..rest.find("<h3>").unwrap_or(rest.len())]
+    let start = html.find(&format!(">{heading}</h3>")).unwrap();
+    let rest = &html[start..];
+    &rest[..rest.find("<h3 ").unwrap_or(rest.len())]
 }
 
 #[test]
@@ -183,8 +183,9 @@ fn today_follows_the_selection_and_next_holds_every_open_row() {
     }
     assert!(!today.contains("otwarta-pominieta"));
     assert!(today.contains("W toku"));
-    assert!(today.contains("Zrobione"));
-    assert!(today.contains("Zamknięte w źródle"));
+    // Closed in the source reads as done, in both parts of the mail.
+    assert_eq!(today.matches("Zrobione").count(), 2);
+    assert!(!mail.html.contains("Zamknięte") && !mail.text.contains("Zamknięte"));
     assert!(next.contains("otwarta-zaznaczona") && next.contains("otwarta-pominieta"));
     assert!(!next.contains("zrobiona") && !next.contains("zrodlo"));
     assert_eq!((mail.done_count, mail.next_count), (2, 2));
@@ -231,11 +232,11 @@ fn html_escapes_title_reference_note_url_and_footer() {
     for raw in ["<ref>", "<b>", "<script>", "<i>", "\"b\""] {
         assert!(!html.contains(raw), "unescaped {raw}");
     }
-    assert!(html.contains("&lt;ref&gt;&amp; <a href="));
+    assert!(html.contains("&lt;ref&gt;&amp;</span> <a href="));
     assert!(html.contains("href=\"https://example.test/?a=&quot;b&quot;\""));
     assert!(html.contains("&lt;b&gt;t&lt;/b&gt;</a>"));
-    assert!(html.contains("<div>&lt;script&gt;<br>&#39;x&#39;</div>"));
-    assert!(html.contains("<p>&lt;i&gt;stopka&lt;/i&gt;<br>&amp;</p>"));
+    assert!(html.contains(">&lt;script&gt;<br>&#39;x&#39;</div>"));
+    assert!(html.contains(">&lt;i&gt;stopka&lt;/i&gt;<br>&amp;</p>"));
 }
 
 #[test]
@@ -268,7 +269,7 @@ fn the_subject_and_heading_carry_the_date() {
     };
     let mail = compose(day(), &rows, &ids(&[]), &settings).unwrap();
     assert_eq!(mail.subject, "Dzień 03.11.2026 (03.11.2026)");
-    assert!(mail.html.contains("<h2>Raport: 03.11.2026</h2>"));
+    assert!(mail.html.contains(">Raport: 03.11.2026</h2>"));
     assert!(mail.text.starts_with("Raport: 03.11.2026\n"));
 }
 

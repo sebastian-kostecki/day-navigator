@@ -21,9 +21,26 @@ const TODAY_HEADING: &str = "Dziś";
 const NEXT_HEADING: &str = "Dalej";
 const NO_ROWS: &str = "Brak pozycji.";
 
-const TABLE_STYLE: &str = "border-collapse:collapse;margin:0 0 16px 0";
+// Inline styles only: mail clients drop style sheets.
+const BODY_STYLE: &str = "margin:0;padding:20px;font-family:Segoe UI,Arial,sans-serif;     font-size:14px;line-height:1.6;color:#333333;background:#ffffff";
+const PAGE_STYLE: &str = "max-width:800px;margin:0 auto";
+const TITLE_STYLE: &str =
+    "margin:0 0 20px 0;padding:14px 16px;background:#f2f2f2;     border-radius:5px;font-size:20px";
+const HEADING_STYLE: &str =
+    "margin:0 0 8px 0;padding:8px 12px;background:#f2f2f2;     border-radius:5px;font-size:16px";
+const TABLE_STYLE: &str = "width:100%;border-collapse:collapse;margin:0 0 24px 0";
+const HEADER_STYLE: &str = "border:1px solid #dddddd;padding:8px 10px;background:#fafafa;     text-align:left;font-size:12px;color:#666666";
 const CELL_STYLE: &str =
-    "border:1px solid #cccccc;padding:4px 8px;text-align:left;vertical-align:top";
+    "border:1px solid #dddddd;padding:8px 10px;text-align:left;vertical-align:top";
+const NUMBER_STYLE: &str = "width:32px";
+const STATUS_STYLE: &str = "width:1%;white-space:nowrap";
+const BADGE_STYLE: &str =
+    "display:inline-block;padding:1px 8px;border-radius:5px;font-size:12px;color:#ffffff";
+const LINK_STYLE: &str = "color:#0b66c3;text-decoration:none";
+const REFERENCE_STYLE: &str = "color:#777777";
+const NOTE_STYLE: &str = "margin-top:4px;font-size:13px;color:#666666";
+const EMPTY_STYLE: &str = "margin:0 0 24px 0;padding:0 12px;color:#777777";
+const FOOTER_STYLE: &str = "margin:0;color:#888888";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,11 +51,20 @@ pub enum RowStatus {
 }
 
 impl RowStatus {
+    /// The status in the mail. A reader does not care how an entry was ticked,
+    /// so only the dialog tells "closed in the source" apart.
     fn label(self) -> &'static str {
         match self {
-            RowStatus::Done => "Zrobione",
-            RowStatus::ClosedInSource => "Zamknięte w źródle",
+            RowStatus::Done | RowStatus::ClosedInSource => "Zrobione",
             RowStatus::Open => "W toku",
+        }
+    }
+
+    /// The badge's background, dark enough for white text.
+    fn color(self) -> &'static str {
+        match self {
+            RowStatus::Done | RowStatus::ClosedInSource => "#2e7d32",
+            RowStatus::Open => "#b26a00",
         }
     }
 }
@@ -204,56 +230,67 @@ fn https_url(row: &ReportRow) -> Option<&str> {
 }
 
 fn html(heading: &str, today: &[&ReportRow], next: &[&ReportRow], footer: &str) -> String {
-    let mut out = String::from(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>\
-         <body style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px\">",
+    let mut out = format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>         <body style=\"{BODY_STYLE}\"><div style=\"{PAGE_STYLE}\">         <h2 style=\"{TITLE_STYLE}\">{}</h2>",
+        escape(heading)
     );
-    out.push_str(&format!("<h2>{}</h2>", escape(heading)));
     html_section(&mut out, TODAY_HEADING, today, true);
     html_section(&mut out, NEXT_HEADING, next, false);
     if !footer.trim().is_empty() {
-        out.push_str(&format!("<p>{}</p>", escape_lines(footer)));
+        out.push_str(&format!(
+            "<p style=\"{FOOTER_STYLE}\">{}</p>",
+            escape_lines(footer)
+        ));
     }
-    out.push_str("</body></html>");
+    out.push_str("</div></body></html>");
     out
 }
 
 fn html_section(out: &mut String, heading: &str, rows: &[&ReportRow], with_status: bool) {
-    out.push_str(&format!("<h3>{heading}</h3>"));
+    out.push_str(&format!("<h3 style=\"{HEADING_STYLE}\">{heading}</h3>"));
     if rows.is_empty() {
-        out.push_str(&format!("<p>{NO_ROWS}</p>"));
+        out.push_str(&format!("<p style=\"{EMPTY_STYLE}\">{NO_ROWS}</p>"));
         return;
     }
-    out.push_str(&format!("<table style=\"{TABLE_STYLE}\"><tr>"));
-    let status_header = with_status.then_some("Status");
-    for header in ["No", "Zadanie"].into_iter().chain(status_header) {
-        out.push_str(&format!("<th style=\"{CELL_STYLE}\">{header}</th>"));
+    out.push_str(&format!(
+        "<table style=\"{TABLE_STYLE}\"><tr>         <th style=\"{HEADER_STYLE};{NUMBER_STYLE}\">No</th>         <th style=\"{HEADER_STYLE}\">Zadanie</th>"
+    ));
+    if with_status {
+        out.push_str(&format!(
+            "<th style=\"{HEADER_STYLE};{STATUS_STYLE}\">Status</th>"
+        ));
     }
     out.push_str("</tr>");
     for (index, row) in rows.iter().enumerate() {
         out.push_str(&format!(
-            "<tr><td style=\"{CELL_STYLE}\">{}</td><td style=\"{CELL_STYLE}\">",
+            "<tr><td style=\"{CELL_STYLE};{NUMBER_STYLE}\">{}</td><td style=\"{CELL_STYLE}\">",
             index + 1
         ));
         if let Some(reference) = &row.reference {
-            out.push_str(&escape(reference));
-            out.push(' ');
+            out.push_str(&format!(
+                "<span style=\"{REFERENCE_STYLE}\">{}</span> ",
+                escape(reference)
+            ));
         }
         match https_url(row) {
             Some(url) => out.push_str(&format!(
-                "<a href=\"{}\">{}</a>",
+                "<a href=\"{}\" style=\"{LINK_STYLE}\">{}</a>",
                 escape(url),
                 escape(&row.title)
             )),
             None => out.push_str(&escape(&row.title)),
         }
         if let Some(note) = &row.note {
-            out.push_str(&format!("<div>{}</div>", escape_lines(note)));
+            out.push_str(&format!(
+                "<div style=\"{NOTE_STYLE}\">{}</div>",
+                escape_lines(note)
+            ));
         }
         out.push_str("</td>");
         if with_status {
             out.push_str(&format!(
-                "<td style=\"{CELL_STYLE}\">{}</td>",
+                "<td style=\"{CELL_STYLE};{STATUS_STYLE}\">                 <span style=\"{BADGE_STYLE};background:{}\">{}</span></td>",
+                row.status.color(),
                 row.status.label()
             ));
         }

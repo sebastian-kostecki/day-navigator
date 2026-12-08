@@ -100,7 +100,7 @@ function App() {
             {view === "mail" && <MailView />}
           </MailFormProvider>
         </GitlabListViewProvider>
-        <SettingsDialog />
+        <SettingsDialog onOpenMail={() => setView("mail")} />
       </BreakStatusProvider>
     </WorkTimerProvider>
   );

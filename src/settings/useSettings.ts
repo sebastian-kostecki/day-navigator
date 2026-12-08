@@ -4,6 +4,7 @@ import { settingsErrorMessage, settingsView } from "./api";
 import { fieldValues } from "./fieldErrors";
 import type {
   FileState,
+  MailboxOption,
   SectionForms,
   DialogSectionId,
   SectionInput,
@@ -26,7 +27,13 @@ export type Sections = { [K in DialogSectionId]: SectionState<SectionForms[K]> }
 export type SettingsData =
   | { state: "loading" }
   | { state: "error"; message: string; lastOkAt: number | null }
-  | { state: "data"; file: FileState; sections: Sections };
+  | {
+      state: "data";
+      file: FileState;
+      sections: Sections;
+      /** What "Raport" can send from; not part of any draft. */
+      mailboxOptions: MailboxOption[];
+    };
 
 /** In the order of the tabs. */
 export const SECTION_IDS: DialogSectionId[] = [
@@ -39,6 +46,7 @@ export const SECTION_IDS: DialogSectionId[] = [
   "autostart",
   "breaks",
   "issueNotes",
+  "report",
 ];
 
 /** Time of the last successful load, kept while the app runs. */
@@ -90,6 +98,7 @@ function allFresh(view: SettingsView): Sections {
     autostart: fresh(s.autostart),
     breaks: fresh(s.breaks),
     issueNotes: fresh(s.issueNotes),
+    report: fresh(s.report),
   };
 }
 
@@ -130,7 +139,12 @@ export function useSettings() {
     let value: SettingsData;
     try {
       const view = await settingsView();
-      value = { state: "data", file: view.file, sections: allFresh(view) };
+      value = {
+        state: "data",
+        file: view.file,
+        sections: allFresh(view),
+        mailboxOptions: view.sections.report.mailboxOptions,
+      };
     } catch (e) {
       value = { state: "error", message: settingsErrorMessage(e), lastOkAt: lastLoadedAt };
     }
@@ -148,9 +162,17 @@ export function useSettings() {
     void load();
   }, [load]);
 
-  const update = useCallback((change: (sections: Sections) => Sections, file?: FileState) => {
+  /** `view` is a fresh read of the file, when the change comes with one. */
+  const update = useCallback((change: (sections: Sections) => Sections, view?: SettingsView) => {
     setData((d) =>
-      d.state === "data" ? { ...d, file: file ?? d.file, sections: change(d.sections) } : d,
+      d.state === "data"
+        ? {
+            ...d,
+            file: view?.file ?? d.file,
+            mailboxOptions: view?.sections.report.mailboxOptions ?? d.mailboxOptions,
+            sections: change(d.sections),
+          }
+        : d,
     );
   }, []);
 
@@ -187,7 +209,7 @@ export function useSettings() {
       replaceInvalid,
       update: (change) => update((s) => patch(s, id, change)),
       onSaved: (result) =>
-        update((s) => afterSave(s, result.view, id, result.autostart), result.view.file),
+        update((s) => afterSave(s, result.view, id, result.autostart), result.view),
     });
   }
 
@@ -198,7 +220,7 @@ export function useSettings() {
     update((s) => patch(s, id, { pending: true, saved: false, confirmReplace: false }));
     try {
       const view = await settingsView();
-      update((s) => ({ ...s, [id]: freshSection(view, id) }), view.file);
+      update((s) => ({ ...s, [id]: freshSection(view, id) }), view);
     } catch (e) {
       update((s) =>
         patch(s, id, {

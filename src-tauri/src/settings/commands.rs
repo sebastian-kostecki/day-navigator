@@ -17,8 +17,8 @@ use super::document::{Document, ReadError, fingerprint};
 use super::sections::check_block;
 pub use super::sections::{
     AutostartForm, BreaksForm, DeleteRuleForm, DimensionForm, FilterForm, GithubForm, GitlabForm,
-    IssueNotesForm, MailForm, MailboxForm, MoveRuleForm, NoticesForm, RemindersForm, SectionInput,
-    SectionView, SectionViews, TodoForm, WorkTimeForm,
+    IssueNotesForm, MailForm, MailboxForm, MailboxOption, MoveRuleForm, NoticesForm, RemindersForm,
+    ReportForm, ReportSectionView, SectionInput, SectionView, SectionViews, TodoForm, WorkTimeForm,
 };
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab_refresh::GitlabRefreshState;
@@ -291,7 +291,9 @@ fn apply_saved(app: &AppHandle, path: &Path, section: &SectionInput) -> Option<S
         SectionInput::Reminders(_)
         | SectionInput::Notices(_)
         | SectionInput::Autostart(_)
-        | SectionInput::IssueNotes(_) => {}
+        | SectionInput::IssueNotes(_)
+        // Saving never sends: a report goes out only on the user's click.
+        | SectionInput::Report(_) => {}
         // Saving rules never acts on mail by itself; it only forgets the
         // passwords of mailboxes that left the block.
         SectionInput::Mail(_) => mail::commands::prune_passwords(path),

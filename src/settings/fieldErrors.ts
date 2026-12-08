@@ -52,6 +52,16 @@ const FIELD_VALUES: FieldValues = {
     "issueNotes.folder": form.folder,
     "issueNotes.fileName": form.fileName,
   }),
+  report: (form) => ({
+    "report.mailbox": [form.mailboxHost, form.mailboxUsername],
+    "report.smtpHost": form.smtpHost,
+    "report.smtpPort": form.smtpPort,
+    "report.security": form.security,
+    "report.from": form.from,
+    "report.recipients": form.recipients,
+    "report.subject": form.subject,
+    "report.footer": form.footer,
+  }),
 };
 
 export function fieldValues<K extends DialogSectionId>(

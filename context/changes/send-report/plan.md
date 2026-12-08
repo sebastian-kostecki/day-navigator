@@ -501,8 +501,8 @@ Migration v19 rebuilds `events` (today's rows only). Back up the database before
 
 #### Automated
 
-- [ ] 4.1 npm lint, format check and build pass
-- [ ] 4.2 cargo test still passes
+- [x] 4.1 npm lint, format check and build pass — 81c734b
+- [x] 4.2 cargo test still passes — 81c734b
 
 #### Manual
 

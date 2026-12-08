@@ -60,11 +60,14 @@ export function useReport() {
   const canSend = load.state === "loaded" && (todayIds.length > 0 || nextRows.length > 0);
 
   const submit = async () => {
-    if (!canSend || inFlight.current) return;
+    if (load.state !== "loaded" || !canSend || inFlight.current) return;
     inFlight.current = true;
     setSend({ state: "sending" });
     try {
-      const { sentAt } = await sendReport({ todayIds });
+      const { sentAt } = await sendReport({
+        todayIds,
+        previewToken: load.preview.previewToken,
+      });
       setSend({ state: "sent", sentAt });
     } catch (error) {
       setSend({ state: "failed", error });

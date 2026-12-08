@@ -16,11 +16,13 @@ pub enum ReportError {
     NotConfigured,
     #[error("the report settings block is invalid")]
     SettingsInvalid,
+    #[error("the mail settings block is invalid")]
+    MailInvalid,
     #[error("the sending mailbox is not among the mailboxes")]
     MailboxMissing,
     #[error("the report has no items")]
     Empty,
-    #[error("a selected item is no longer on today's list")]
+    #[error("the report changed since its preview")]
     StaleSelection,
     #[error("no password is stored for the sending mailbox")]
     NoPassword,
@@ -32,6 +34,8 @@ pub enum ReportError {
     Auth,
     #[error("the mail server refused the message")]
     Rejected,
+    #[error("the mail server cannot take the message now")]
+    TryLater,
     #[error("a report is already being sent")]
     Busy,
     #[error("app data store error: {0}")]
@@ -44,6 +48,7 @@ impl ReportError {
         match self {
             ReportError::NotConfigured => "NotConfigured",
             ReportError::SettingsInvalid => "SettingsInvalid",
+            ReportError::MailInvalid => "MailInvalid",
             ReportError::MailboxMissing => "MailboxMissing",
             ReportError::Empty => "Empty",
             ReportError::StaleSelection => "StaleSelection",
@@ -52,6 +57,7 @@ impl ReportError {
             ReportError::Tls => "Tls",
             ReportError::Auth => "Auth",
             ReportError::Rejected => "Rejected",
+            ReportError::TryLater => "TryLater",
             ReportError::Busy => "Busy",
             ReportError::Store(s) => s.kind(),
         }

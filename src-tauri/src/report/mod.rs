@@ -17,9 +17,10 @@ mod send_tests;
 mod tests;
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 
 use crate::events;
@@ -44,6 +45,27 @@ pub struct ReportPreview {
     pub footer: String,
     /// Local `HH:MM` of today's last sent report.
     pub last_sent_at: Option<String>,
+    /// Sent back with the send, see [`preview_token`].
+    pub preview_token: String,
+}
+
+/// Stands for what a preview showed. A send makes it again from the current
+/// list and settings and refuses a difference, so nothing goes out unseen.
+/// Compared only within one run of the app.
+fn preview_token(day: NaiveDate, rows: &[ReportRow], settings: &ReportSettings) -> String {
+    let shown = (
+        day.to_string(),
+        rows,
+        &settings.subject,
+        &settings.footer,
+        &settings.recipients,
+    );
+    let mut hasher = DefaultHasher::new();
+    // Strings, numbers and unit variants always serialize.
+    serde_json::to_string(&shown)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 /// The `report` block; `settings_path` is `None` when the config dir cannot be
@@ -89,6 +111,7 @@ pub fn preview(
     let settings = settings(settings_path)?;
     let (day, rows) = today_rows(store, settings_path, now)?;
     let last_sent_at = events::last_report_sent(store, now.date())?;
+    let preview_token = preview_token(now.date(), &rows, &settings);
     Ok(ReportPreview {
         day,
         rows,
@@ -96,5 +119,6 @@ pub fn preview(
         recipients_count: settings.recipients.len() as u32,
         footer: settings.footer,
         last_sent_at,
+        preview_token,
     })
 }

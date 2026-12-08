@@ -7,6 +7,8 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -14,11 +16,9 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::send::{SendContext, SendGuard, SentReport, send};
-use super::smtp::{
-    Envelope, ReportTransport, SmtpAccount, SmtpReportTransport, classify, message, within,
-};
-use super::{ReportError, ReportMail, preview};
+use super::send::{SendContext, SendGuard, SentReport, send, within};
+use super::smtp::{Envelope, ReportTransport, SmtpAccount, SmtpReportTransport, classify, message};
+use super::{ReportError, ReportMail, SendReportInput, preview};
 use crate::events::{EventView, list_today};
 use crate::mail::credentials::{CredentialStore, FakeCredentials, Secret, credential_key};
 use crate::own_tasks::{self, OwnTaskInput};
@@ -115,10 +115,28 @@ impl Fixture {
         fs::write(&self.settings_path, settings.to_string()).unwrap();
     }
 
+    /// Of a preview taken now; empty when there can be none.
+    fn token(&self) -> String {
+        self.store
+            .with_store(day(), |s| preview(s, Some(&self.settings_path), at(17, 0)))
+            .map(|p| p.preview_token)
+            .unwrap_or_default()
+    }
+
     fn send(
         &self,
         transport: &dyn ReportTransport,
         today_ids: &[i64],
+    ) -> Result<SentReport, ReportError> {
+        self.send_seen(transport, today_ids, self.token())
+    }
+
+    /// Sends what was previewed as `preview_token`.
+    fn send_seen(
+        &self,
+        transport: &dyn ReportTransport,
+        today_ids: &[i64],
+        preview_token: String,
     ) -> Result<SentReport, ReportError> {
         // Composed at 17:00, sent at 17:01.
         let minute = Cell::new(0);
@@ -135,7 +153,11 @@ impl Fixture {
             transport,
             clock: &clock,
         };
-        send(context, today_ids)
+        let input = SendReportInput {
+            today_ids: today_ids.to_vec(),
+            preview_token,
+        };
+        send(context, &input)
     }
 
     fn sent_events(&self) -> Vec<EventView> {
@@ -191,7 +213,7 @@ fn without_a_report_block_a_mailbox_or_a_password_nothing_is_sent() {
     fixture.write_settings(|s| s["report"] = json!({}));
     refused(&fixture, &ids, "SettingsInvalid");
     fixture.write_settings(|s| s["mail"] = json!("nope"));
-    refused(&fixture, &ids, "SettingsInvalid");
+    refused(&fixture, &ids, "MailInvalid");
     fixture.write_settings(|s| s["mail"] = Value::Null);
     refused(&fixture, &ids, "MailboxMissing");
     fixture.write_settings(|s| s["report"]["mailbox"]["host"] = json!("imap2.example.test"));
@@ -221,6 +243,35 @@ fn a_stale_or_empty_selection_sends_nothing() {
 }
 
 #[test]
+fn a_report_that_changed_since_its_preview_is_not_sent() {
+    let fixture = Fixture::new();
+    let transport = FakeTransport::default();
+    let refused_as_stale = |token: String| {
+        let error = fixture
+            .send_seen(&transport, &[fixture.done_id], token)
+            .unwrap_err();
+        assert_eq!(error.kind(), "StaleSelection");
+    };
+
+    let seen = fixture.token();
+    fixture.write_settings(|s| s["report"]["footer"] = json!("Jan"));
+    refused_as_stale(seen);
+
+    // The open row is finished after the preview, so it would drop out.
+    let seen = fixture.token();
+    fixture
+        .store
+        .with_store(day(), |s| {
+            s.write(|tx| own_tasks::set_done_in(tx, 2, true, at(9, 0)))
+                .unwrap();
+            Ok::<_, StoreError>(())
+        })
+        .unwrap();
+    refused_as_stale(seen);
+    assert!(transport.sent.borrow().is_empty());
+}
+
+#[test]
 fn a_second_send_while_one_is_running_is_busy() {
     let fixture = Fixture::new();
     let held = fixture.guard.lock().unwrap();
@@ -238,6 +289,7 @@ fn each_transport_failure_passes_through_and_records_nothing() {
         ReportError::Tls,
         ReportError::Auth,
         ReportError::Rejected,
+        ReportError::TryLater,
     ] {
         let transport = FakeTransport {
             failure: Some(failure.clone()),
@@ -355,6 +407,7 @@ fn the_message_has_both_parts_text_first() {
         "From: anna@example.test",
         "lead@example.test",
         "Subject: Report",
+        "Message-ID: <",
         "Content-Type: multipart/alternative",
     ] {
         assert!(raw.contains(header), "{header}");
@@ -398,10 +451,13 @@ fn smtp_never_turns_off_tls_or_certificate_checks() {
 #[test]
 fn smtp_failures_map_to_a_kind() {
     let kind = |status, tls, client| classify(status, tls, client).kind();
-    for code in [432, 454, 530, 534, 535, 538] {
+    for code in [432, 530, 534, 535, 538] {
         assert_eq!(kind(Some(code), false, None), "Auth", "{code}");
     }
-    for code in [421, 450, 550, 553, 554] {
+    for code in [421, 450, 451, 454] {
+        assert_eq!(kind(Some(code), false, None), "TryLater", "{code}");
+    }
+    for code in [550, 553, 554] {
         assert_eq!(kind(Some(code), false, None), "Rejected", "{code}");
     }
     assert_eq!(kind(None, true, None), "Tls");
@@ -501,4 +557,33 @@ fn a_send_that_never_ends_is_given_up() {
     assert!(matches!(stuck, Err(ReportError::Connect)));
     drop(release);
     assert!(within(Duration::from_secs(5), || Ok(())).is_ok());
+}
+
+/// A transport that "sends" until it is released.
+struct Slow(Receiver<()>);
+
+impl ReportTransport for Slow {
+    fn send(&self, _: &ReportMail, _: &Envelope, _: &SmtpAccount) -> Result<(), ReportError> {
+        let _ = self.0.recv();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_given_up_send_stays_busy_and_is_recorded_when_it_ends() {
+    let fixture = Arc::new(Fixture::new());
+    let (release, wait) = mpsc::channel::<()>();
+    let (finished, ended) = mpsc::channel::<()>();
+    let worker = Arc::clone(&fixture);
+    let given_up = within(Duration::from_secs(1), move || {
+        let sent = worker.send(&Slow(wait), &[worker.done_id]);
+        finished.send(()).unwrap();
+        sent
+    });
+    assert!(matches!(given_up, Err(ReportError::Connect)));
+    refused(&fixture, &[fixture.done_id], "Busy");
+
+    drop(release);
+    ended.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(fixture.sent_events().len(), 1);
 }

@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 use super::SUPPORTED_VERSION;
 use super::field_error::{FieldError, checked, object_with_keys, present};
 use super::mail::{is_host, is_name};
+use crate::report::smtp::parses_as_address;
 
 pub const DEFAULT_REPORT_SUBJECT: &str = "Raport: {date}";
 const RECIPIENTS_MAX: usize = 20;
@@ -172,6 +173,18 @@ pub fn validate_report(block: &Value) -> Result<Option<ReportSettings>, Vec<Fiel
             from.map(str::to_string)
         }
     };
+    // Without a From the mailbox username is the sender, so it must be one.
+    let username_sends = present(map, "from").is_none();
+    if username_sends
+        && mailbox
+            .as_ref()
+            .is_some_and(|(_, username)| !is_address(username.trim()))
+    {
+        errors.push(FieldError::new(
+            "report.from",
+            "Nazwa użytkownika skrzynki nie jest adresem — podaj adres nadawcy.",
+        ));
+    }
     let recipients = recipients(present(map, "recipients"), &mut errors);
     let subject = present(map, "subject")
         .and_then(Value::as_str)
@@ -278,13 +291,15 @@ fn recipients(value: Option<&Value>, errors: &mut Vec<FieldError>) -> Vec<String
 }
 
 /// One `@` with something on both sides, no whitespace or control characters
-/// (so nothing can break out of a mail header), at most 254 characters.
+/// (so nothing can break out of a mail header), at most 254 characters, and
+/// accepted by the sender.
 fn is_address(text: &str) -> bool {
     text.chars().count() <= ADDRESS_CHARS_MAX
         && !text.chars().any(|c| c.is_whitespace() || c.is_control())
         && text.split_once('@').is_some_and(|(local, domain)| {
             !local.is_empty() && !domain.is_empty() && !domain.contains('@')
         })
+        && parses_as_address(text)
 }
 
 /// The subject template rules; the first one broken is the message.

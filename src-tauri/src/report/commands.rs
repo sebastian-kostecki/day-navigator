@@ -6,7 +6,7 @@
 use chrono::Local;
 use tauri::{AppHandle, Manager};
 
-use super::send::{SENDING, SendContext, send};
+use super::send::{DEADLINE, SENDING, SendContext, send, within};
 use super::smtp::SmtpReportTransport;
 use super::{ReportError, ReportPreview, SendReportInput, SentReport};
 use crate::mail::credentials::WindowsCredentials;
@@ -39,21 +39,27 @@ pub async fn send_report(
     let path = settings_path(&app);
     let handle = app.clone();
     let result = blocking(move || {
-        let store = handle.state::<StoreHandle>();
-        let context = SendContext {
-            guard: &SENDING,
-            store: &store,
-            settings_path: path.as_deref(),
-            credentials: &WindowsCredentials,
-            transport: &SmtpReportTransport,
-            clock: &|| Local::now().naive_local(),
-        };
-        send(context, &input.today_ids)
+        within(DEADLINE, move || {
+            let store = handle.state::<StoreHandle>();
+            let context = SendContext {
+                guard: &SENDING,
+                store: &store,
+                settings_path: path.as_deref(),
+                credentials: &WindowsCredentials,
+                transport: &SmtpReportTransport,
+                clock: &|| Local::now().naive_local(),
+            };
+            let sent = send(context, &input);
+            // Here, so a send that outlived the deadline still shows in the log.
+            if sent.is_ok() {
+                events::commands::notify(&handle);
+            }
+            sent
+        })
     })
     .await;
-    match &result {
-        Ok(_) => events::commands::notify(&app),
-        Err(e) => log::warn!("report: send failed: {}", e.kind()),
+    if let Err(e) = &result {
+        log::warn!("report: send failed: {}", e.kind());
     }
     result
 }

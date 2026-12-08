@@ -32,12 +32,14 @@ export function reportErrorMessage(e: unknown): string {
       return "Raport nie jest jeszcze skonfigurowany.";
     case "SettingsInvalid":
       return "Ustawienia raportu są niepoprawne albo nadawca lub odbiorca nie jest adresem e-mail. Sprawdź sekcję „Raport”.";
+    case "MailInvalid":
+      return "Ustawienia „Poczty” są niepoprawne. Popraw je w widoku „Poczta”.";
     case "MailboxMissing":
       return "Skrzynki nadawcy nie ma w „Poczcie”. Wybierz ją w sekcji „Raport”.";
     case "Empty":
       return "Raport nie ma żadnych pozycji — nic nie wysłano.";
     case "StaleSelection":
-      return "Lista zmieniła się od otwarcia podglądu — nic nie wysłano. Sprawdź podgląd i wyślij jeszcze raz.";
+      return "Raport zmienił się od otwarcia podglądu — nic nie wysłano. Sprawdź podgląd i wyślij jeszcze raz.";
     case "NoPassword":
       return "Nie ma zapisanego hasła skrzynki nadawcy albo nie dało się go odczytać. Zapisz je w „Poczcie”.";
     case "Connect":
@@ -48,6 +50,8 @@ export function reportErrorMessage(e: unknown): string {
       return "Serwer odrzucił logowanie. Sprawdź hasło skrzynki w „Poczcie”.";
     case "Rejected":
       return "Serwer odrzucił wiadomość lub odbiorcę. Sprawdź adresy w sekcji „Raport”.";
+    case "TryLater":
+      return "Serwer chwilowo nie przyjął wiadomości. Spróbuj ponownie za chwilę.";
     case "Busy":
       return "Poprzednia wysyłka jeszcze trwa — poczekaj chwilę.";
     case "Store":

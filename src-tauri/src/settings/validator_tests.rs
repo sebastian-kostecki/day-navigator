@@ -413,7 +413,9 @@ fn report_accepts_a_full_block() {
 
 #[test]
 fn report_accepts_the_edges_of_every_field() {
-    let longest_address = format!("{}@example.test", "a".repeat(241));
+    // 64 before the `@` and labels of at most 63 after it.
+    let domain = |last| format!("{0}.{0}.{1}", "b".repeat(63), "c".repeat(last));
+    let longest_address = format!("{}@{}", "a".repeat(64), domain(61));
     assert_eq!(longest_address.chars().count(), 254);
     let twenty: Vec<String> = (0..20).map(|i| format!("r{i}@example.test")).collect();
     for (key, value) in [
@@ -437,7 +439,9 @@ fn report_accepts_the_edges_of_every_field() {
 
 #[test]
 fn report_refuses_each_bad_field() {
-    let long_address = format!("{}@example.test", "a".repeat(242));
+    let domain = format!("{0}.{0}.{1}", "b".repeat(63), "c".repeat(62));
+    let long_address = format!("{}@{domain}", "a".repeat(64));
+    assert_eq!(long_address.chars().count(), 255);
     let marked = format!("{MARKER}@example.test");
     for (key, value) in [
         ("mailbox", Value::Null),
@@ -471,6 +475,7 @@ fn report_refuses_each_bad_field() {
         ("from", json!(format!("{MARKER}@a@example.test"))),
         ("from", json!(format!("{MARKER} x@example.test"))),
         ("from", json!(long_address)),
+        ("from", json!(format!("{marked};"))),
         ("subject", Value::Null),
         ("subject", json!("")),
         ("subject", json!("   ")),
@@ -493,6 +498,17 @@ fn report_refuses_each_bad_field() {
             "{key} {value}"
         );
     }
+}
+
+#[test]
+fn report_needs_a_from_when_the_username_is_not_an_address() {
+    let mut block = report_with(
+        "mailbox",
+        json!({"host": "imap.example.test", "username": MARKER}),
+    );
+    assert_eq!(places(validate_report(&block)), [at("report.from")]);
+    block["from"] = json!("raport@example.test");
+    assert!(validate_report(&block).is_ok());
 }
 
 #[test]

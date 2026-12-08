@@ -32,6 +32,7 @@ const SEND_TONE: Partial<Record<ReportError["kind"], NoticeTone>> = {
   MailboxMissing: "calm",
   NoPassword: "calm",
   Connect: "calm",
+  TryLater: "calm",
   Busy: "calm",
   Empty: "warn",
   StaleSelection: "warn",
@@ -94,6 +95,7 @@ export function ReportDialog({ onClose, onOpenMail }: Props) {
       case "MailboxMissing":
         return { label: "Otwórz ustawienia raportu", run: openReportSettings };
       case "NoPassword":
+      case "MailInvalid":
         return { label: "Otwórz „Pocztę”", run: openMail };
       default:
         return null;

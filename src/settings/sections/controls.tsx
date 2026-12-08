@@ -12,6 +12,17 @@ type TextSettingProps = {
   disabled?: boolean;
 };
 
+/** A field's message; the field points at it by `id`. */
+export function ErrorNote({ id, error }: { id: string; error: string | undefined }) {
+  return error ? (
+    <div id={id}>
+      <Notice tone="error" compact role={null}>
+        {error}
+      </Notice>
+    </div>
+  ) : null;
+}
+
 /** A text input with its message under it. Numbers go to Rust as typed. */
 export function TextSetting({ label, value, onChange, error, ...rest }: TextSettingProps) {
   const errorId = useId();
@@ -27,13 +38,7 @@ export function TextSetting({ label, value, onChange, error, ...rest }: TextSett
         spellCheck={false}
         {...rest}
       />
-      {error && (
-        <div id={errorId}>
-          <Notice tone="error" compact role={null}>
-            {error}
-          </Notice>
-        </div>
-      )}
+      <ErrorNote id={errorId} error={error} />
     </div>
   );
 }

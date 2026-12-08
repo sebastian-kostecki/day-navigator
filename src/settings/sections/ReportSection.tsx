@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Field, Notice } from "../../components";
 import type { SectionErrors } from "../fieldErrors";
 import type { MailboxOption, ReportForm, SmtpSecurity } from "../types";
-import { ListSetting, TextSetting } from "./controls";
+import { ErrorNote, ListSetting, TextSetting } from "./controls";
 
 const RECIPIENTS_MAX = 20;
 
@@ -23,16 +23,6 @@ const SECURITY: { value: SmtpSecurity; label: string }[] = [
 /** A mailbox is the pair of host and username, compared ignoring case. */
 function mailboxKey(host: string, username: string): string {
   return host || username ? JSON.stringify([host.toLowerCase(), username.toLowerCase()]) : "";
-}
-
-function ErrorNote({ id, error }: { id: string; error: string | undefined }) {
-  return error ? (
-    <div id={id}>
-      <Notice tone="error" compact role={null}>
-        {error}
-      </Notice>
-    </div>
-  ) : null;
 }
 
 export function ReportSection({ form, onChange, errors, mailboxes, onOpenMail }: Props) {
@@ -61,7 +51,13 @@ export function ReportSection({ form, onChange, errors, mailboxes, onOpenMail }:
   const chooseMailbox = (value: string) => {
     if (value === selected) return;
     const found = mailboxes.find((m) => mailboxKey(m.host, m.username) === value);
-    onChange({ ...form, mailboxHost: found?.host ?? "", mailboxUsername: found?.username ?? "" });
+    onChange({
+      ...form,
+      mailboxHost: found?.host ?? "",
+      mailboxUsername: found?.username ?? "",
+      // The password goes to this server: another mailbox must not inherit it.
+      ...(selected && { smtpHost: "", smtpPort: "" }),
+    });
   };
 
   return (
@@ -149,7 +145,8 @@ export function ReportSection({ form, onChange, errors, mailboxes, onOpenMail }:
       </div>
       <p className="meta dn-settings-hint">
         {"{date}"} w temacie to data raportu. Hasło to to samo, które skrzynka ma w „Poczcie”.
-        Wyczyszczone pola (bez skrzynki, serwera, portu i odbiorców) oznaczają brak konfiguracji.
+        Zmiana skrzynki czyści serwer i port. Wszystkie pola puste (temat może zostać domyślny)
+        oznaczają brak konfiguracji.
       </p>
     </>
   );

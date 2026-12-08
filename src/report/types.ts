@@ -26,11 +26,14 @@ export interface ReportPreview {
   footer: string;
   /** Local `HH:MM` of today's last sent report. */
   lastSentAt: string | null;
+  /** Goes back with the send. */
+  previewToken: string;
 }
 
-/** Mirrors `report::SendReportInput`: the rows of "Dziś". */
+/** Mirrors `report::SendReportInput`: the rows of "Dziś" and the preview seen. */
 export interface SendReportInput {
   todayIds: number[];
+  previewToken: string;
 }
 
 /** Mirrors `report::SentReport`. */
@@ -43,6 +46,7 @@ export interface SentReport {
 export type ReportError =
   | { kind: "NotConfigured" }
   | { kind: "SettingsInvalid" }
+  | { kind: "MailInvalid" }
   | { kind: "MailboxMissing" }
   | { kind: "Empty" }
   | { kind: "StaleSelection" }
@@ -51,5 +55,6 @@ export type ReportError =
   | { kind: "Tls" }
   | { kind: "Auth" }
   | { kind: "Rejected" }
+  | { kind: "TryLater" }
   | { kind: "Busy" }
   | { kind: "Store"; detail: StoreError };

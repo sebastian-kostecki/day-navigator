@@ -7,8 +7,6 @@
 
 use std::error::Error as _;
 use std::net::TcpStream;
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 use lettre::message::{Mailbox, MultiPart};
@@ -22,8 +20,6 @@ use crate::settings::SmtpSecurity;
 
 /// Each network step.
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// The whole send, see [`within`].
-const DEADLINE: Duration = Duration::from_secs(120);
 
 /// Who the message is from and to. Work data: no `Debug`.
 #[derive(Clone, PartialEq, Eq)]
@@ -64,9 +60,7 @@ impl ReportTransport for SmtpReportTransport {
     ) -> Result<(), ReportError> {
         let message = message(mail, envelope)?;
         let transport = transport(account)?;
-        within(DEADLINE, move || {
-            transport.send(&message).map(drop).map_err(|e| kind_of(&e))
-        })
+        transport.send(&message).map(drop).map_err(|e| kind_of(&e))
     }
 }
 
@@ -74,7 +68,9 @@ impl ReportTransport for SmtpReportTransport {
 pub(super) fn message(mail: &ReportMail, envelope: &Envelope) -> Result<Message, ReportError> {
     let mut builder = Message::builder()
         .from(mailbox(&envelope.from)?)
-        .subject(mail.subject.clone());
+        .subject(mail.subject.clone())
+        // Not every server adds one, and spam filters look for it.
+        .message_id(None);
     for recipient in &envelope.recipients {
         builder = builder.to(mailbox(recipient)?);
     }
@@ -94,6 +90,12 @@ fn mailbox(address: &str) -> Result<Mailbox, ReportError> {
         .map_err(|_| ReportError::SettingsInvalid)
 }
 
+/// Whether the sender accepts `text` as an address, so that the settings refuse
+/// what a send would refuse.
+pub(crate) fn parses_as_address(text: &str) -> bool {
+    text.parse::<Address>().is_ok()
+}
+
 /// `builder_dangerous` only so that the TLS mode is set here, explicitly.
 fn transport(account: &SmtpAccount) -> Result<SmtpTransport, ReportError> {
     let parameters = TlsParameters::new(account.host.clone()).map_err(|_| ReportError::Tls)?;
@@ -110,23 +112,6 @@ fn transport(account: &SmtpAccount) -> Result<SmtpTransport, ReportError> {
         ))
         .timeout(Some(TIMEOUT))
         .build())
-}
-
-/// Gives up on `work` after `deadline`. lettre sets no read timeout until the
-/// implicit TLS handshake is over, so a server that accepts the connection and
-/// then stays silent would otherwise hold the send forever.
-pub(super) fn within(
-    deadline: Duration,
-    work: impl FnOnce() -> Result<(), ReportError> + Send + 'static,
-) -> Result<(), ReportError> {
-    let (done, result) = mpsc::channel();
-    thread::spawn(move || {
-        // Nobody listens any more after the deadline.
-        let _ = done.send(work());
-    });
-    result
-        .recv_timeout(deadline)
-        .unwrap_or(Err(ReportError::Connect))
 }
 
 fn kind_of(error: &lettre::transport::smtp::Error) -> ReportError {
@@ -153,7 +138,9 @@ fn kind_of(error: &lettre::transport::smtp::Error) -> ReportError {
 /// do. With neither and no TLS failure the connection is at fault.
 pub(super) fn classify(status: Option<u16>, tls: bool, client: Option<&str>) -> ReportError {
     match (status, client) {
-        (Some(432 | 454 | 530 | 534 | 535 | 538), _) => ReportError::Auth,
+        (Some(432 | 530 | 534 | 535 | 538), _) => ReportError::Auth,
+        // 454 among them: a login or STARTTLS the server cannot do right now.
+        (Some(400..=499), _) => ReportError::TryLater,
         (Some(_), _) => ReportError::Rejected,
         _ if tls => ReportError::Tls,
         (None, Some(text)) if text.contains("STARTTLS") => ReportError::Tls,

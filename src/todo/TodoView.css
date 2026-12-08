@@ -45,6 +45,15 @@
   min-width: 0;
 }
 
+/* The list's rules and the report button. */
+.todo-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 /* Extra flags after the first one, inside the row meta. */
 .todo-flags {
   display: inline-flex;

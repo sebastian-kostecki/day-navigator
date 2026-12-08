@@ -487,11 +487,11 @@ Migration v19 rebuilds `events` (today's rows only). Back up the database before
 
 #### Automated
 
-- [ ] 3.1 Send tests with fake credentials and fake transport pass
-- [ ] 3.2 Guard test for forbidden TLS options passes
-- [ ] 3.3 Migration v19 applies on a v18 database and keeps events
-- [ ] 3.4 cargo audit reports no vulnerability for the new dependencies
-- [ ] 3.5 Full lint, format, build, clippy and test suite passes
+- [x] 3.1 Send tests with fake credentials and fake transport pass — 91b7b91
+- [x] 3.2 Guard test for forbidden TLS options passes — 91b7b91
+- [x] 3.3 Migration v19 applies on a v18 database and keeps events — 91b7b91
+- [x] 3.4 cargo audit reports no vulnerability for the new dependencies — 91b7b91
+- [x] 3.5 Full lint, format, build, clippy and test suite passes — 91b7b91
 
 #### Manual
 

@@ -1,0 +1,62 @@
+/* Layout only: the dialog, rows and notices come from src/components. */
+
+.dn-report {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.dn-report-subject {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.dn-report-meta {
+  margin: 0;
+  color: var(--ink-faint);
+}
+
+/* A row and its note share one divider. */
+.dn-report-item {
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.dn-report .dn-row {
+  border-bottom: 0;
+}
+
+/* The preview shows whole titles. */
+.dn-report .dn-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Here a checked box means "in Dziś", not "done": no strike-through. */
+.dn-report .dn-row.is-done .dn-row-title {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.dn-report-note {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2) var(--space-10);
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dn-report-footer {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The outcome of a send takes its own line above the buttons. */
+.dn-report-status {
+  flex-basis: 100%;
+  margin: 0;
+}

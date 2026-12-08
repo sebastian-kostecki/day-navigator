@@ -88,10 +88,16 @@ function App() {
           <BreakIndicator />
           <Button iconOnly icon="settings" aria-label="Ustawienia" onClick={() => openSettings()} />
         </AppHeader>
-        {summaryRun > 0 && <DaySummaryPanel key={summaryRun} onClose={() => setSummaryRun(0)} />}
+        {summaryRun > 0 && (
+          <DaySummaryPanel
+            key={summaryRun}
+            onClose={() => setSummaryRun(0)}
+            onOpenMail={() => setView("mail")}
+          />
+        )}
         <GitlabListViewProvider>
           <MailFormProvider>
-            {view === "todo" && <TodoView />}
+            {view === "todo" && <TodoView onOpenMail={() => setView("mail")} />}
             {view === "gitlab" && <GitlabView />}
             {view === "github" && <GithubView />}
             {view === "tasks" && <OwnTasksView />}

@@ -10,6 +10,7 @@ import {
 } from "../components";
 import { ErrorState } from "../components/ErrorState";
 import type { Space } from "../own-tasks/types";
+import { ReportDialog } from "../report/ReportDialog";
 import { shortRef } from "../todo/shortRef";
 import type { TodoItem } from "../todo/types";
 import { formatClock } from "../worktime/format";
@@ -59,17 +60,25 @@ function List({ title, items, empty }: { title: string; items: TodoItem[]; empty
   );
 }
 
-export function DaySummaryPanel({ onClose }: { onClose: () => void }) {
+type Props = {
+  onClose: () => void;
+  /** Shows the "Poczta" view, for the report dialog. */
+  onOpenMail: () => void;
+};
+
+export function DaySummaryPanel({ onClose, onOpenMail }: Props) {
   const { state, retry } = useDaySummary();
   const { timer } = useWorkTimer();
   const [mountedAt] = useState(() => Date.now());
+  const [reportOpen, setReportOpen] = useState(false);
   const startedMs = timer.state === "loaded" ? (timer.status.running?.startMs ?? null) : null;
 
   // A START after the panel opened (header or tray) removes a stale summary;
-  // a stale "running" refresh from before the STOP does not.
+  // a stale "running" refresh from before the STOP does not. An open report
+  // dialog lives in this panel, so the removal waits until it is closed.
   useEffect(() => {
-    if (startedMs !== null && startedMs >= mountedAt) onClose();
-  }, [startedMs, mountedAt, onClose]);
+    if (!reportOpen && startedMs !== null && startedMs >= mountedAt) onClose();
+  }, [reportOpen, startedMs, mountedAt, onClose]);
 
   const carryOver = state.state === "loaded" && state.summary.carryOver.length > 0;
 
@@ -125,12 +134,16 @@ export function DaySummaryPanel({ onClose }: { onClose: () => void }) {
         footer={
           <div className="dn-day-summary-foot">
             <span>{carryOver ? "Nieodhaczone pozycje przejdą na jutro same." : null}</span>
-            <Button onClick={onClose}>Zamknij</Button>
+            <div className="dn-day-summary-actions">
+              <Button onClick={() => setReportOpen(true)}>Raport dnia</Button>
+              <Button onClick={onClose}>Zamknij</Button>
+            </div>
           </div>
         }
       >
         {body}
       </Panel>
+      {reportOpen && <ReportDialog onClose={() => setReportOpen(false)} onOpenMail={onOpenMail} />}
     </div>
   );
 }

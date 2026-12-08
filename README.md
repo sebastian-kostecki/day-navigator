@@ -6,7 +6,7 @@
 
 <p align="center">
   One place for a developer's working day on Windows: assigned GitLab and GitHub work,
-  a short "To do" list, your own tasks, a work-time counter and mailbox rules.
+  a short "To do" list, your own tasks, a work-time counter, a day report and mailbox rules.
 </p>
 
 <p align="center">
@@ -79,6 +79,12 @@ the hours you spend on it. It can also tidy your mailboxes when you start work.
   - START/STOP from the tray menu; the tray tooltip shows today's work time and the tray icon
     shows when the counter runs;
   - after STOP: a day summary in the window (header STOP) or a short notification (tray STOP).
+- **Raport dnia (Day report):** from the day summary or "To do", preview today's work and
+  e-mail it:
+  - "Dziś" holds what you ticked today plus the open entries you check, "Dalej" every open one;
+  - GitLab, GitHub and Work tasks (with their notes) are included, Private tasks never are;
+  - sent only on "Wyślij", as HTML with a plain-text part, over SMTP from a mailbox of "Poczta"
+    to the recipients you set.
 - **Poczta (Mail):** rules for your IMAP mailboxes, by sender address (`*` and `?` wildcards):
   - delete (move to the server's Trash and mark as read, optionally only mail older than N days)
     or move to a folder; the first matching delete rule wins, then the first matching move rule;
@@ -117,11 +123,14 @@ The pomodoro focus block, the distraction blocker and "plan the day" are not bui
 ## Privacy and safety
 
 - **Secrets.** The only ones the app stores are your mailbox passwords, in Windows Credential
-  Manager, never in its files or logs. It reaches GitLab and GitHub only through the official [`glab`](https://gitlab.com/gitlab-org/cli) and
+  Manager, never in its files or logs. The day report signs in to the SMTP server you enter
+  with the sending mailbox's password. It reaches GitLab and GitHub only through the official [`glab`](https://gitlab.com/gitlab-org/cli) and
   [`gh`](https://cli.github.com/) command-line tools you are already logged in to.
 - **Read-only GitLab and GitHub.** The app runs those tools with fixed, read-only commands. It
   never creates, edits, closes, comments on or assigns anything.
-- **Mail.** The only change it makes is moving INBOX messages to a folder you chose or to Trash.
+- **Mail.** The only change it makes in a mailbox is moving INBOX messages to a folder you chose
+  or to Trash. The only mail it sends is the day report, on your click, to your recipients, over
+  an encrypted connection with the certificate always verified.
 - **Notes.** The app never reads note text and never changes an existing file in your vault. In
   the configured notes folder only, it checks whether an issue note exists (for a pattern that
   starts with `{iid}`, by the file names in that folder) and creates a missing one.
@@ -142,6 +151,7 @@ The pomodoro focus block, the distraction blocker and "plan the day" are not bui
 - [`gh`](https://cli.github.com/) logged in to GitHub, for the GitHub view.
 - For the Mail view, an IMAP server reachable over TLS with a valid certificate and password
   login (no OAuth).
+- For the day report, that mailbox's SMTP server with TLS or STARTTLS and the same password.
 
 ## Install
 
@@ -212,6 +222,7 @@ The gear button in the header opens the **Ustawienia** dialog. The "Ustawienia" 
 | `breaks`        | The break rhythm, all optional (absent = defaults, breaks on): `enabled`, `microEveryMinutes` 1–120 (20), `microSeconds` 10–300 (20), `longEvery` 2–10 (3), `longMinutes` 1–30 (5), `postponeMinutes` 1–30 (5), `headsUp` (the toast 10 s before). An invalid block turns breaks off and shows "Przerwy" in **Źródła**. |
 | `issueNotes`    | GitLab issue notes: `folder` (an existing folder, never created by the app) and `fileName`, a pattern with `{iid}`, `{project}`, `{title}` that needs `{iid}` or `{title}`; `.md` is added. Absent = not configured. |
 | `notices`       | Windows notices, each `true` by default: `newAssignments` (new GitLab assignments and review requests), `sourceProblems` (GitLab, GitHub or mail failing and coming back), `daySummary` (the day summary after a tray STOP). |
+| `report`        | The day report: sending mailbox, `smtpHost`, `smtpPort`, `security` (`tls` or `starttls`), optional `from`, up to 20 `recipients`, `subject` (may hold `{date}`) and a plain-text `footer`. Absent = not configured. |
 | `mail`          | Mailboxes and their rules, edited only in the **Poczta** view (not in the dialog). It holds no password. |
 
 An invalid block is reported in the **Źródła** view and does not affect the other blocks. An invalid `notices` block is instead shown in the **Ustawienia** dialog, and all notices stay on. Another exception is `workTime`: an invalid block is reported in the **Czas pracy** view (month report, days table and week summary) and in the dashboard's month tiles, not in **Źródła**; START/STOP keeps working. With an invalid `dailyNormHours` the report error names it, the dashboard tiles show "raport niedostępny", and the status, entries and reminders fall back to 8 hours.

@@ -26,6 +26,7 @@ import { useGitlab } from "../gitlab/useGitlab";
 import { useHealth } from "../health/useHealth";
 import { listOwnTasks, ownTaskErrorMessage } from "../own-tasks/api";
 import type { OwnTask, Space } from "../own-tasks/types";
+import { ReportDialog } from "../report/ReportDialog";
 import { useSettingsDialog } from "../settings/useSettingsDialog";
 import { useMonthReport } from "../worktime/useMonthReport";
 import { useWorkTimer } from "../worktime/useWorkTimer";
@@ -126,7 +127,7 @@ type RowFlag = { text: string; tone: FlagProps["tone"] };
 /** The view's one error notice; `fromNote` marks a failed note opening. */
 type ErrorNotice = { text: string; fromNote: boolean; noteNotConfigured: boolean };
 
-export default function TodoView() {
+export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
   const {
     load,
     lastSuccessAt,
@@ -170,6 +171,7 @@ export default function TodoView() {
   const noteInFlight = useRef(false);
   const [openingNote, setOpeningNote] = useState(false);
   const { openAt } = useSettingsDialog();
+  const [reportOpen, setReportOpen] = useState(false);
 
   // Reload the candidates whenever the list was refreshed, so a task done in
   // "Moje zadania" or a fresh pick never leaves a stale candidate.
@@ -476,7 +478,14 @@ export default function TodoView() {
             {list.limit !== null ? `[${list.openCount}/${list.limit}]` : `[${list.openCount}]`}
           </span>
         }
-        footer={footerText(list)}
+        footer={
+          <div className="todo-foot">
+            <span>{footerText(list)}</span>
+            <Button size="sm" onClick={() => setReportOpen(true)}>
+              Raport dnia
+            </Button>
+          </div>
+        }
       >
         {list.items.length === 0 && <p className="dn-empty">Nic na dziś — dodaj z list poniżej</p>}
         {list.items.map(renderRow)}
@@ -579,6 +588,8 @@ export default function TodoView() {
           <EventLogPanel />
         </div>
       </div>
+
+      {reportOpen && <ReportDialog onClose={() => setReportOpen(false)} onOpenMail={onOpenMail} />}
     </main>
   );
 }

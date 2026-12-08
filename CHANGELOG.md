@@ -11,6 +11,27 @@ refuses to publish a version without one (`scripts/release-notes.sh`).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-08
+
+### Added
+
+- **Raport dnia:** a button in the day summary after STOP and in "Do zrobienia"
+  previews today's report and e-mails it on "Wyślij". "Dziś" holds what you ticked
+  today plus the open entries you check, "Dalej" every open entry. GitLab, GitHub
+  and your Work tasks (with their notes) are included; Private tasks never are.
+- The mail has an HTML and a plain-text part. It is sent over SMTP (TLS or required
+  STARTTLS, certificate always verified) from a mailbox of "Poczta", with the
+  password already stored for it, to the recipients you set. It is never sent
+  automatically.
+- A **Raport** section in the settings dialog (the `report` block): sending
+  mailbox, SMTP server, sender, recipients, subject and footer.
+- Today's event log records a sent report with its counts only.
+
+### Changed
+
+- The database is upgraded on first start (schema v19). Version 0.14.0 cannot
+  open it afterwards.
+
 ## [0.14.0] - 2026-12-01
 
 ### Added

@@ -24,6 +24,7 @@ mod field_error;
 mod issue_notes;
 mod mail;
 mod notices;
+mod report;
 #[cfg(test)]
 mod save_tests;
 mod sections;
@@ -43,6 +44,9 @@ pub use mail::{
 };
 pub(crate) use mail::{is_host, is_name};
 pub use notices::{NoticeSettings, Toast, load_notice_settings, validate_notices};
+pub use report::{
+    ReportSettings, ReportSettingsInvalid, SmtpSecurity, load_report, validate_report,
+};
 pub use work_time::{WorkTimeSettings, WorkTimeSettingsInvalid, load_work_time_settings};
 const SUPPORTED_VERSION: u64 = 1;
 

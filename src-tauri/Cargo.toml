@@ -1,6 +1,6 @@
 [package]
 name = "day-navigator"
-version = "0.14.0"
+version = "0.15.0"
 description = "Nawigator dnia: jedno miejsce na dzień pracy (zadania z GitLaba i GitHuba, lista Do zrobienia, czas pracy)"
 authors = ["Sebastian Kostecki"]
 license = "MIT"
@@ -57,6 +57,13 @@ imap = { version = "=3.0.0-alpha.15", default-features = false }
 # The response types of the `imap` crate; keep the version it uses.
 imap-proto = "0.16"
 native-tls = "0.2"
+# SMTP for the day report only (`src/report/smtp.rs`), on the same native-tls
+# (SChannel) stack as IMAP. No `hostname` feature: the machine name is not sent.
+lettre = { version = "0.11", default-features = false, features = [
+  "builder",
+  "smtp-transport",
+  "native-tls",
+] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

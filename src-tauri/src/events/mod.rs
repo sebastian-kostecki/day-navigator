@@ -5,8 +5,8 @@
 //! days (a later day's rows stay, so a stale writer cannot touch them, and
 //! the read shows only today's). A row holds
 //! what the UI shows: the item's reference and title, the source key and
-//! label, the error kind. A mail run holds its counts only. No URL, hostname or
-//! message text.
+//! label, the error kind. A mail run and a sent report hold their counts only.
+//! No URL, hostname or message text.
 
 pub mod commands;
 pub mod error;
@@ -15,7 +15,7 @@ pub mod error;
 mod tests;
 
 use chrono::{NaiveDate, NaiveDateTime};
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
 
 use crate::gitlab::ItemKind;
@@ -100,6 +100,11 @@ pub enum NewEvent {
         moved: u32,
         failed_mailboxes: u32,
     },
+    /// The day report went out: totals only.
+    ReportSent {
+        done: u32,
+        next: u32,
+    },
 }
 
 /// One stored event as the UI gets it: `id`, `at` and the event's own fields,
@@ -148,6 +153,10 @@ pub enum EventView {
     MailRun {
         label: String,
         /// The run counts, as stored.
+        title: String,
+    },
+    ReportSent {
+        /// The report's counts, as stored.
         title: String,
     },
 }
@@ -283,6 +292,11 @@ fn columns_of(event: &NewEvent) -> Columns {
             )),
             source_id: Some(SourceId::Mail.key()),
             source_label: Some("Poczta".to_string()),
+            ..Columns::default()
+        },
+        NewEvent::ReportSent { done, next } => Columns {
+            kind: "reportSent",
+            title: Some(format!("Raport: {done} zrobione, {next} dalej")),
             ..Columns::default()
         },
     }
@@ -435,6 +449,9 @@ fn view_of(kind: &str, c: Raw) -> Result<EventView, StoreError> {
             label: c.source_label.ok_or_else(damaged)?,
             title: c.title.ok_or_else(damaged)?,
         },
+        "reportSent" => EventView::ReportSent {
+            title: c.title.ok_or_else(damaged)?,
+        },
         _ => return Err(damaged()),
     })
 }
@@ -463,6 +480,20 @@ pub fn break_counts(
     Ok(BreakCounts {
         done: u32::try_from(done).unwrap_or(u32::MAX),
         skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
+    })
+}
+
+/// Local `HH:MM` of today's last sent report.
+pub fn last_report_sent(store: &Store, today: NaiveDate) -> Result<Option<String>, StoreError> {
+    store.read::<_, StoreError>(|c| {
+        Ok(c.query_row(
+            "SELECT substr(at, 12, 5) FROM events
+             WHERE kind = 'reportSent' AND substr(at, 1, 10) = ?1
+             ORDER BY id DESC LIMIT 1",
+            [day_text(today)],
+            |r| r.get(0),
+        )
+        .optional()?)
     })
 }
 

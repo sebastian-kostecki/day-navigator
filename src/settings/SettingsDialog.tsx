@@ -9,6 +9,7 @@ import { GitlabSection } from "./sections/GitlabSection";
 import { IssueNotesSection } from "./sections/IssueNotesSection";
 import { NoticesSection } from "./sections/NoticesSection";
 import { RemindersSection } from "./sections/RemindersSection";
+import { ReportSection } from "./sections/ReportSection";
 import { SectionShell } from "./sections/SectionShell";
 import { TodoSection } from "./sections/TodoSection";
 import { WorkTimeSection } from "./sections/WorkTimeSection";
@@ -27,13 +28,19 @@ const LABELS: Record<DialogSectionId, string> = {
   autostart: "Autostart",
   breaks: "Przerwy",
   issueNotes: "Notatki",
+  report: "Raport",
 };
 
 const PANEL_ID = "settings-panel";
 const TAB_PREFIX = "settings-tab";
 
+type Props = {
+  /** Shows the "Poczta" view behind the dialog. */
+  onOpenMail: () => void;
+};
+
 /** Mounted per opening, so drafts and late answers go away with the dialog. */
-function SettingsScreen({ active }: { active: DialogSectionId }) {
+function SettingsScreen({ active, onOpenMail }: Props & { active: DialogSectionId }) {
   const { openAt, close } = useSettingsDialog();
   const { data, retry, edit, save, reload, cancelReplace } = useSettings();
   const [closeRequested, setCloseRequested] = useState(false);
@@ -53,6 +60,12 @@ function SettingsScreen({ active }: { active: DialogSectionId }) {
     // Text still in a list input is added on blur, so it counts as an edit.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     setCloseRequested(true);
+  };
+
+  // The dialog still asks first when there are unsaved changes.
+  const openMail = () => {
+    onOpenMail();
+    requestClose();
   };
 
   const openFile = () => {
@@ -187,6 +200,15 @@ function SettingsScreen({ active }: { active: DialogSectionId }) {
               errors={errors("issueNotes")}
             />
           </SectionShell>
+          <SectionShell {...shell("report")}>
+            <ReportSection
+              form={sections.report.form}
+              onChange={(form) => change("report", form)}
+              errors={errors("report")}
+              mailboxes={data.mailboxOptions}
+              onOpenMail={openMail}
+            />
+          </SectionShell>
         </div>
       </div>
     );
@@ -234,7 +256,7 @@ function SettingsScreen({ active }: { active: DialogSectionId }) {
   );
 }
 
-export function SettingsDialog() {
+export function SettingsDialog({ onOpenMail }: Props) {
   const { open } = useSettingsDialog();
-  return open === null ? null : <SettingsScreen active={open} />;
+  return open === null ? null : <SettingsScreen active={open} onOpenMail={onOpenMail} />;
 }

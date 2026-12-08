@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use crate::BackgroundFailed;
 use crate::own_tasks::OwnTaskError;
 use crate::store::StoreError;
 use crate::todo::TodoError;
@@ -60,6 +61,14 @@ impl ReportError {
 impl From<StoreError> for ReportError {
     fn from(e: StoreError) -> Self {
         ReportError::Store(e)
+    }
+}
+
+impl From<BackgroundFailed> for ReportError {
+    fn from(_: BackgroundFailed) -> Self {
+        ReportError::Store(StoreError::Io {
+            kind: "background task failed".into(),
+        })
     }
 }
 

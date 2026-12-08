@@ -28,6 +28,17 @@ export interface ReportPreview {
   lastSentAt: string | null;
 }
 
+/** Mirrors `report::SendReportInput`: the rows of "Dziś". */
+export interface SendReportInput {
+  todayIds: number[];
+}
+
+/** Mirrors `report::SentReport`. */
+export interface SentReport {
+  /** Local `HH:MM`. */
+  sentAt: string;
+}
+
 /** Mirrors `report::ReportError`. */
 export type ReportError =
   | { kind: "NotConfigured" }

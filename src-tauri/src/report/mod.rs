@@ -1,13 +1,18 @@
 //! "Raport dnia": today's work from the "To do" list, composed for an e-mail.
 //!
 //! No `tauri` import (only `commands.rs` has one): `now` is a parameter. The
-//! rules are in `rules.rs`; this file reads what they need. Titles, notes and
-//! the `report` block are work data: they are never logged.
+//! rules are in `rules.rs`; this file reads what they need, `send.rs` sends and
+//! `smtp.rs` is the only code that speaks SMTP. Titles, notes and the `report`
+//! block are work data: they are never logged.
 
 pub mod commands;
 pub mod error;
 pub mod rules;
+pub mod send;
+pub mod smtp;
 
+#[cfg(test)]
+mod send_tests;
 #[cfg(test)]
 mod tests;
 
@@ -17,12 +22,14 @@ use std::path::Path;
 use chrono::NaiveDateTime;
 use serde::Serialize;
 
+use crate::events;
 use crate::own_tasks;
 use crate::settings::{ReportSettings, load_report, load_todo_limit};
 use crate::store::Store;
 use crate::todo::{self, TodoEntry, TodoError};
 pub use error::ReportError;
 pub use rules::{ReportMail, ReportRow, RowStatus, candidates, compose, render_subject};
+pub use send::{SendReportInput, SentReport};
 
 /// What the dialog shows before sending.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -81,12 +88,13 @@ pub fn preview(
 ) -> Result<ReportPreview, ReportError> {
     let settings = settings(settings_path)?;
     let (day, rows) = today_rows(store, settings_path, now)?;
+    let last_sent_at = events::last_report_sent(store, now.date())?;
     Ok(ReportPreview {
         day,
         rows,
         subject: render_subject(&settings.subject, now.date()),
         recipients_count: settings.recipients.len() as u32,
         footer: settings.footer,
-        last_sent_at: None,
+        last_sent_at,
     })
 }

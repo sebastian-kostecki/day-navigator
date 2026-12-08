@@ -267,6 +267,7 @@ pub fn run() {
             own_task_default_space,
             day_summary::commands::day_summary,
             report::commands::report_preview,
+            report::commands::send_report,
             todo::commands::list_todo,
             todo::commands::add_todo_own_task,
             todo::commands::add_todo_gitlab_item,

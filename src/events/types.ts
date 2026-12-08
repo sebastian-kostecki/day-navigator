@@ -31,6 +31,8 @@ export type EventEntry = { id: number; at: string } & (
   | { kind: "longBreakSkipped" }
   /** One finished mail pass; `title` holds run counts only. */
   | { kind: "mailRun"; label: string; title: string }
+  /** The day report went out; `title` holds its counts only. */
+  | { kind: "reportSent"; title: string }
 );
 
 /** Mirrors `events::EventLog`: today's events, newest first, at most 200. */

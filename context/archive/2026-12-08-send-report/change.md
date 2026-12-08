@@ -1,10 +1,10 @@
 ---
 change_id: send-report
 title: Wysyłanie raportu z dzisiejszej pracy i planu (praca + issue)
-status: impl_reviewed
+status: archived
 created: 2026-12-08
 updated: 2026-12-08
-archived_at: null
+archived_at: 2026-12-08T17:21:15Z
 ---
 
 ## Notes

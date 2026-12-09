@@ -578,6 +578,10 @@ pub struct GitlabSnapshot {
     /// Not sent to the webview.
     #[serde(skip)]
     pub account: Option<String>,
+    /// References of "To do" entries added by link whose state could not be
+    /// read this round (memory only). Empty when nothing was unchecked or no
+    /// reads ran.
+    pub linked_unchecked: Vec<String>,
 }
 
 impl GitlabSnapshot {
@@ -602,6 +606,7 @@ impl GitlabSnapshot {
             filtered_out: FilteredOut::default(),
             closed: None,
             account: None,
+            linked_unchecked: Vec::new(),
         }
     }
 }
@@ -642,6 +647,8 @@ pub fn next_snapshot(
         filtered_out: FilteredOut::default(),
         closed: None,
         account: None,
+        // The round sets it after its state reads, on success only.
+        linked_unchecked: Vec::new(),
     };
     let items = match outcome {
         Ok(items) => {
@@ -2324,7 +2331,7 @@ mod tests {
         let mut s = GitlabSnapshot::starting();
         assert_eq!(
             serde_json::to_string(&s).unwrap(),
-            r#"{"state":{"state":"starting"},"items":null,"lastSuccessMs":null,"checkedAtMs":null,"refreshing":false,"seq":0,"hiddenCheckFailed":0,"ownCommentsKnown":false,"hiddenError":null,"refreshSettingInvalid":false,"filterActive":false,"filter":{"projects":{"include":[],"exclude":[]},"labels":{"include":[],"exclude":[]},"milestones":{"include":[],"exclude":[]},"closedDays":null},"refreshMinutes":10,"nextRefreshAtMs":null,"filterInvalid":false,"filteredOut":{"mergeRequests":0,"issues":0,"hiddenIssues":0,"reviewRequests":0,"hiddenMergeRequests":0},"closed":null}"#
+            r#"{"state":{"state":"starting"},"items":null,"lastSuccessMs":null,"checkedAtMs":null,"refreshing":false,"seq":0,"hiddenCheckFailed":0,"ownCommentsKnown":false,"hiddenError":null,"refreshSettingInvalid":false,"filterActive":false,"filter":{"projects":{"include":[],"exclude":[]},"labels":{"include":[],"exclude":[]},"milestones":{"include":[],"exclude":[]},"closedDays":null},"refreshMinutes":10,"nextRefreshAtMs":null,"filterInvalid":false,"filteredOut":{"mergeRequests":0,"issues":0,"hiddenIssues":0,"reviewRequests":0,"hiddenMergeRequests":0},"closed":null,"linkedUnchecked":[]}"#
         );
         s.closed = Some(ClosedSection {
             days: 7,

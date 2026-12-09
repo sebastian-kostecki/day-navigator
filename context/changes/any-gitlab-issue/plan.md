@@ -507,15 +507,15 @@ v20 adds two nullable columns. Existing entries stay non-linked and behave exact
 
 #### Automated
 
-- [x] 2.1 cargo test passes with migration v20, add_gitlab_linked, reconcile matrix and crash harness tests
-- [x] 2.2 cargo clippy and cargo fmt --check pass
+- [x] 2.1 cargo test passes with migration v20, add_gitlab_linked, reconcile matrix and crash harness tests — e4f3c9a
+- [x] 2.2 cargo clippy and cargo fmt --check pass — e4f3c9a
 
 ### Phase 3: Commands, refresh round and issue notes
 
 #### Automated
 
-- [ ] 3.1 cargo test passes with command-flow, round linked-check and open_note linked tests
-- [ ] 3.2 cargo clippy and cargo fmt --check pass
+- [x] 3.1 cargo test passes with command-flow, round linked-check and open_note linked tests
+- [x] 3.2 cargo clippy and cargo fmt --check pass
 
 ### Phase 4: UI and documents
 

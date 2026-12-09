@@ -305,8 +305,6 @@ pub struct IssueRef {
 impl IssueRef {
     /// From numbers read back from the store. `None` for a zero, which the
     /// read-only guard refuses (`projects/0/...`).
-    // The first caller is the linked-entry state check of a later phase.
-    #[allow(dead_code)]
     pub(crate) fn from_stored(project_id: u64, iid: u64) -> Option<IssueRef> {
         (project_id > 0 && iid > 0).then_some(IssueRef { project_id, iid })
     }

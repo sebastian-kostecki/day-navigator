@@ -10,6 +10,7 @@
 
 pub mod commands;
 pub mod error;
+pub mod link;
 
 #[cfg(test)]
 mod tests;

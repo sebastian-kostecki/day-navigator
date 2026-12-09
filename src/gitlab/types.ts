@@ -128,6 +128,8 @@ export type GitlabSnapshot = {
   filteredOut: FilteredOut;
   /** Recently closed items; null when `closedDays` is off or the filter is invalid. */
   closed: ClosedSection | null;
+  /** References of open "from link" entries whose last check failed (never ticked from this round). */
+  linkedUnchecked: string[];
 };
 
 /** Mirrors `hidden_issues::HiddenIssueError`. */

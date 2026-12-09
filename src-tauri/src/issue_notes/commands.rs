@@ -4,9 +4,11 @@
 //!
 //! The UI sends only the reference. The iid and the project come from the
 //! reference itself; the title, labels, milestone and web URL come from the kept
-//! GitLab list, then from the closed section, and only the title from the "To do"
-//! store (then the note is opened if it exists, never created). Settings are read
-//! on every click. Failures are logged by variant only.
+//! GitLab list, then from the closed section. An issue the lists do not know comes
+//! from the "To do" store: its note is opened if it exists, never created, unless
+//! the entry was added by link (change `any-gitlab-issue`); then a missing note is
+//! created from the stored title and URL (no labels, no milestone). Settings are
+//! read on every click. Failures are logged by variant only.
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -19,6 +21,7 @@ use crate::gitlab_refresh::GitlabRefreshState;
 use crate::settings::{IssueNotesInvalid, IssueNotesSettings, load_issue_notes};
 use crate::settings_file::settings_path;
 use crate::store::StoreHandle;
+use crate::todo::TodoIssueNote;
 use crate::{BackgroundFailed, blocking, todo};
 
 /// Why a note could not be opened. No variant carries a value.
@@ -73,13 +76,13 @@ fn unknown_issue(list_known: bool) -> IssueNoteError {
     }
 }
 
-/// The whole flow with its inputs injected. `todo_title` runs only when the
+/// The whole flow with its inputs injected. `todo_note` runs only when the
 /// GitLab lists do not know the issue.
 pub(crate) fn open_note(
     settings: Result<Option<IssueNotesSettings>, IssueNotesInvalid>,
     reference: &str,
     gitlab: &GitlabRefreshState,
-    todo_title: impl FnOnce() -> Option<String>,
+    todo_note: impl FnOnce() -> Option<TodoIssueNote>,
     opener: &dyn NoteOpener,
 ) -> Result<(), IssueNoteError> {
     let settings = settings
@@ -90,26 +93,37 @@ pub(crate) fn open_note(
     let list_known = gitlab.has_kept_list();
     let item: Option<GitlabItem> = gitlab.issue_note_item(reference);
     let from_todo = if item.is_none() {
-        Some(todo_title().ok_or_else(|| unknown_issue(list_known))?)
+        Some(todo_note().ok_or_else(|| unknown_issue(list_known))?)
     } else {
         None
     };
     let title = item
         .as_ref()
         .map(|i| i.title.as_str())
-        .or(from_todo.as_deref())
+        .or(from_todo.as_ref().map(|n| n.title.as_str()))
         .ok_or_else(|| unknown_issue(list_known))?;
     let fields = NoteFields {
         iid,
         project: &project,
         title,
     };
-    let stub = item.as_ref().map(|item| StubFields {
-        title: &item.title,
-        web_url: item.web_url.as_deref(),
-        labels: item.label_names().collect(),
-        milestone: item.milestone.as_deref(),
-    });
+    let stub = match (&item, &from_todo) {
+        (Some(item), _) => Some(StubFields {
+            title: &item.title,
+            web_url: item.web_url.as_deref(),
+            labels: item.label_names().collect(),
+            milestone: item.milestone.as_deref(),
+        }),
+        // Added by link: the lists never know it, so the stored title and URL
+        // make the stub. Any other "To do" entry only opens an existing note.
+        (None, Some(note)) if note.linked => Some(StubFields {
+            title: &note.title,
+            web_url: note.web_url.as_deref(),
+            labels: vec![],
+            milestone: None,
+        }),
+        _ => None,
+    };
     // Other projects' issues with this iid: their notes must not be taken.
     let sharing: Vec<(String, GitlabItem)> = gitlab
         .issues_sharing_iid(reference, iid)
@@ -145,12 +159,12 @@ pub async fn open_issue_note(app: AppHandle, reference: String) -> Result<(), Is
             None => Ok(None),
         };
         let today = chrono::Local::now().date_naive();
-        let todo_title = || {
+        let todo_note = || {
             let found = app
                 .state::<StoreHandle>()
-                .with_store(today, |s| todo::gitlab_issue_title(s, &reference));
+                .with_store(today, |s| todo::gitlab_issue_note(s, &reference));
             match found {
-                Ok(title) => title,
+                Ok(note) => note,
                 Err(e) => {
                     log::warn!("issue notes: to do lookup failed: {}", e.kind());
                     None
@@ -161,7 +175,7 @@ pub async fn open_issue_note(app: AppHandle, reference: String) -> Result<(), Is
             settings,
             &reference,
             &app.state::<GitlabRefreshState>(),
-            todo_title,
+            todo_note,
             &TauriOpener(app.clone()),
         )
     })
@@ -343,17 +357,18 @@ mod tests {
         let entry = issue(40, "From to do");
         let now = day().and_hms_opt(9, 0, 0).unwrap();
         todo::add_gitlab(&mut store, "account-a", &entry, day(), now, Ok(5)).unwrap();
+        let found = todo::gitlab_issue_note(&mut store, "acme/shop#40").unwrap();
         assert_eq!(
-            todo::gitlab_issue_title(&mut store, "acme/shop#40").unwrap(),
-            Some("From to do".to_string())
+            found.map(|n| (n.title, n.linked)),
+            Some(("From to do".to_string(), false))
         );
         assert_eq!(
-            todo::gitlab_issue_title(&mut store, "acme/shop#41").unwrap(),
+            todo::gitlab_issue_note(&mut store, "acme/shop#41").unwrap(),
             None
         );
 
         let state = GitlabRefreshState::seeded(None, None);
-        let title = |store: &mut Store| todo::gitlab_issue_title(store, "acme/shop#40").unwrap();
+        let title = |store: &mut Store| todo::gitlab_issue_note(store, "acme/shop#40").unwrap();
         let opener = Fake::new();
 
         // No note yet: nothing is created.
@@ -392,11 +407,72 @@ mod tests {
             configured(tmp.path()),
             "acme/shop#40",
             &state,
-            || Some("From to do".into()),
+            || Some(todo_note("From to do", false)),
             &opener,
         );
         assert_eq!(out, Err(IssueNoteError::NotInList));
+        assert_eq!(opener.count(), 0);
         assert!(fs::read_dir(tmp.path()).unwrap().next().is_none());
+    }
+
+    fn todo_note(title: &str, linked: bool) -> TodoIssueNote {
+        TodoIssueNote {
+            title: title.into(),
+            web_url: Some("https://gitlab.example.invalid/acme/shop/-/issues/50".into()),
+            linked,
+        }
+    }
+
+    #[test]
+    fn a_linked_entry_off_the_lists_creates_its_note_from_the_stored_fields() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_with(vec![], vec![]);
+        let opener = Fake::new();
+        open_note(
+            configured(tmp.path()),
+            "acme/shop#50",
+            &state,
+            || Some(todo_note("Linked issue", true)),
+            &opener,
+        )
+        .unwrap();
+        let text = fs::read_to_string(tmp.path().join("50 Linked issue.md")).unwrap();
+        assert!(text.contains("# Linked issue\n"));
+        assert!(text.contains("https://gitlab.example.invalid/acme/shop/-/issues/50"));
+        assert!(text.contains("Milestone:\nPriority:\nLabels: []\n"));
+        assert_eq!(opener.count(), 1);
+
+        // The note exists now: a second click opens it, untouched.
+        fs::write(tmp.path().join("50 Linked issue.md"), "mine").unwrap();
+        open_note(
+            configured(tmp.path()),
+            "acme/shop#50",
+            &state,
+            || Some(todo_note("Linked issue", true)),
+            &opener,
+        )
+        .unwrap();
+        assert_eq!(opener.count(), 2);
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("50 Linked issue.md")).unwrap(),
+            "mine"
+        );
+    }
+
+    #[test]
+    fn a_linked_entry_without_a_kept_list_still_creates_its_note() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = GitlabRefreshState::seeded(None, None);
+        let opener = Fake::new();
+        open_note(
+            configured(tmp.path()),
+            "acme/shop#50",
+            &state,
+            || Some(todo_note("Linked issue", true)),
+            &opener,
+        )
+        .unwrap();
+        assert!(tmp.path().join("50 Linked issue.md").is_file());
     }
 
     #[test]

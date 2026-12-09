@@ -234,7 +234,15 @@ fn roll_over_runs_inside_every_write_without_a_prior_list() {
 
     // reconcile: the closed entry is not ticked again, an open one is.
     let open_id = pick_gl(&mut s2, &other, D2, 9, 5).unwrap();
-    let n = reconcile_gitlab(&mut s2, ACC, &assigned(&[]), day(D2), at(D2, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s2,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D2),
+        at(D2, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
     let l = list_on(&mut s2, D2, 5);
     assert_eq!(l.items.len(), 1);
@@ -463,7 +471,15 @@ fn reconcile_ticks_missing_and_refreshes_present() {
     let mut renamed = kept.clone();
     renamed.title = "Nowy tytul testowy".into();
     renamed.web_url = Some("https://gitlab.example.invalid/invented/project/new".into());
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[&renamed]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[&renamed]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 2);
 
     let l = list_on(&mut s, D1, 5);
@@ -492,7 +508,7 @@ fn reconcile_keeps_a_picked_issue_the_user_hid_open() {
     let mut items = assigned(&[]);
     items.hidden_issues.push(item.clone());
 
-    let n = reconcile_gitlab(&mut s, ACC, &items, day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(&mut s, ACC, &items, &HashMap::new(), day(D1), at(D1, 9, 0)).unwrap();
 
     assert_eq!(n, 0);
     assert!(!list_on(&mut s, D1, 5).items[0].ticked);
@@ -507,7 +523,7 @@ fn reconcile_keeps_a_picked_merge_request_the_user_hid_open() {
     let mut items = assigned(&[]);
     items.hidden_merge_requests.push(item.clone());
 
-    let n = reconcile_gitlab(&mut s, ACC, &items, day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(&mut s, ACC, &items, &HashMap::new(), day(D1), at(D1, 9, 0)).unwrap();
 
     assert_eq!(n, 0);
     assert!(!list_on(&mut s, D1, 5).items[0].ticked);
@@ -525,7 +541,7 @@ fn reconcile_keeps_a_picked_review_only_merge_request_and_ticks_it_once_gone() {
     let mut items = assigned(&[]);
     items.review_requests.push(fresh);
 
-    let n = reconcile_gitlab(&mut s, ACC, &items, day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(&mut s, ACC, &items, &HashMap::new(), day(D1), at(D1, 9, 0)).unwrap();
 
     assert_eq!(n, 1);
     let l = list_on(&mut s, D1, 5);
@@ -537,7 +553,15 @@ fn reconcile_keeps_a_picked_review_only_merge_request_and_ticks_it_once_gone() {
     ));
 
     // In neither list any more (also: removed as reviewer): ticked.
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
     assert!(list_on(&mut s, D1, 5).items[0].ticked);
 }
@@ -547,9 +571,25 @@ fn reconcile_count_is_zero_when_nothing_changes() {
     let (_t, mut s) = open();
     let item = gl(ItemKind::Issue, 1);
     pick_gl(&mut s, &item, D1, 8, 5).unwrap();
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[&item]), day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[&item]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 9, 0),
+    )
+    .unwrap();
     assert_eq!(n, 0);
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[&item]), day(D1), at(D1, 9, 5)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[&item]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 9, 5),
+    )
+    .unwrap();
     assert_eq!(n, 0);
 }
 
@@ -565,7 +605,15 @@ fn reconcile_leaves_ticked_removed_closed_and_own_alone() {
     tick(&mut s, it, true, D1, 9).unwrap();
     remove(&mut s, ir, day(D1), at(D1, 9, 0)).unwrap();
 
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 0);
     let l = list_on(&mut s, D1, 5);
     assert_eq!(l.items.len(), 2);
@@ -588,7 +636,15 @@ fn empty_successful_list_ticks_every_open_gitlab_entry() {
     for n in 1..=3 {
         pick_gl(&mut s, &gl(ItemKind::MergeRequest, n), D1, 8, 5).unwrap();
     }
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 3);
     assert_eq!(list_on(&mut s, D1, 5).open_count, 0);
 }
@@ -601,7 +657,15 @@ fn same_reference_with_other_kind_is_a_different_item() {
     issue.reference = mr.reference.clone();
     pick_gl(&mut s, &mr, D1, 8, 5).unwrap();
     pick_gl(&mut s, &issue, D1, 9, 5).unwrap();
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[&mr]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[&mr]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
 }
 
@@ -612,11 +676,27 @@ fn reconcile_leaves_entries_of_another_account_alone() {
     pick_gl(&mut s, &item, D1, 8, 5).unwrap();
     // A successful list of another account (a changed host or user, or a typo
     // in the user) says nothing about this entry.
-    let n = reconcile_gitlab(&mut s, "account-b", &assigned(&[]), day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        "account-b",
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 9, 0),
+    )
+    .unwrap();
     assert_eq!(n, 0);
     assert_eq!(list_on(&mut s, D1, 5).open_count, 1);
     // Its own account's list still closes it.
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[]), day(D1), at(D1, 10, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
     assert_eq!(list_on(&mut s, D1, 5).open_count, 0);
 }
@@ -633,7 +713,15 @@ fn entry_picked_before_accounts_were_recorded_is_reconciled_by_any_account() {
         Ok(())
     })
     .unwrap();
-    let n = reconcile_gitlab(&mut s, "account-b", &assigned(&[]), day(D1), at(D1, 9, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        "account-b",
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 9, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
 }
 
@@ -710,7 +798,15 @@ fn github_and_gitlab_entries_with_the_same_reference_coexist() {
     let l = list_on(&mut s, D1, 5);
     assert_eq!(l.open_count, 1);
     // And a GitLab reconcile never touches the GitHub entry.
-    let n = reconcile_gitlab(&mut s, ACC, &assigned(&[]), day(D1), at(D1, 11, 0)).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 11, 0),
+    )
+    .unwrap();
     assert_eq!(n, 1);
     assert_eq!(list_on(&mut s, D1, 5).open_count, 0);
 }
@@ -1084,7 +1180,15 @@ fn reconcile_gitlab_stores_closed_in_source_but_not_for_a_refresh() {
     pick_gl(&mut s, &gone, D1, 9, 5).unwrap();
     let mut renamed = kept.clone();
     renamed.title = "Nowy tytul testowy".into();
-    reconcile_gitlab(&mut s, ACC, &assigned(&[&renamed]), day(D1), at(D1, 10, 0)).unwrap();
+    reconcile_gitlab(
+        &mut s,
+        ACC,
+        &assigned(&[&renamed]),
+        &HashMap::new(),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
     assert_eq!(
         evs(&s, D1),
         [EventView::ClosedInSource(subject(
@@ -1120,4 +1224,320 @@ fn reconcile_github_stores_closed_in_source_but_not_for_a_refresh() {
             "Zgloszenie testowe 2"
         ))]
     );
+}
+
+// --- entries added by link (change `any-gitlab-issue`) ---
+
+/// An issue as read by link: its own project id (`gl` uses 1) and an iid.
+fn linked_gl(n: u32) -> GitlabItem {
+    GitlabItem {
+        project_id: 7,
+        iid: u64::from(n) + 100,
+        ..gl(ItemKind::Issue, n)
+    }
+}
+
+fn pick_linked(
+    store: &mut Store,
+    item: &GitlabItem,
+    d: &str,
+    h: u32,
+    limit: u32,
+) -> Result<i64, TodoError> {
+    add_gitlab_linked(store, ACC, item, day(d), at(d, h, 0), Ok(limit))
+}
+
+fn outcomes(entries: &[(i64, LinkedOutcome)]) -> HashMap<i64, LinkedOutcome> {
+    entries.iter().cloned().collect()
+}
+
+fn reconcile_with(
+    store: &mut Store,
+    items: &AssignedItems,
+    linked: &HashMap<i64, LinkedOutcome>,
+) -> usize {
+    reconcile_gitlab(store, ACC, items, linked, day(D1), at(D1, 10, 0)).unwrap()
+}
+
+fn is_linked(l: &TodoList, id: i64) -> bool {
+    match l.items.iter().find(|i| i.id == id).unwrap().entry {
+        TodoEntry::Gitlab { linked, .. } => linked,
+        _ => panic!("not a gitlab entry"),
+    }
+}
+
+fn link_numbers(store: &Store, id: i64) -> (Option<i64>, Option<i64>) {
+    store
+        .read::<_, StoreError>(|c| {
+            Ok(c.query_row(
+                "SELECT gitlab_project_id, gitlab_iid FROM todo_items WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap()
+}
+
+#[test]
+fn linked_add_stores_the_numbers_and_flags_the_entry() {
+    let (_t, mut s) = open();
+    let plain = pick_gl(&mut s, &gl(ItemKind::Issue, 1), D1, 8, 5).unwrap();
+    let id = pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    assert_eq!(link_numbers(&s, id), (Some(7), Some(102)));
+    assert_eq!(link_numbers(&s, plain), (None, None));
+    let l = list_on(&mut s, D1, 5);
+    assert!(is_linked(&l, id));
+    assert!(!is_linked(&l, plain));
+    assert_eq!(
+        open_linked(&mut s, ACC).unwrap(),
+        [LinkedEntry {
+            id,
+            reference: "invented/project#2".into(),
+            project_id: 7,
+            iid: 102
+        }]
+    );
+    assert!(open_linked(&mut s, "account-b").unwrap().is_empty());
+}
+
+#[test]
+fn linked_add_obeys_the_limit_and_the_duplicate_rule() {
+    let (_t, mut s) = open();
+    pick_gl(&mut s, &gl(ItemKind::Issue, 1), D1, 8, 2).unwrap();
+    pick_linked(&mut s, &linked_gl(2), D1, 9, 2).unwrap();
+    assert!(matches!(
+        pick_linked(&mut s, &linked_gl(3), D1, 10, 2),
+        Err(TodoError::LimitReached { limit: 2 })
+    ));
+    // Same issue as the one added through "+", and the one added by link.
+    assert!(matches!(
+        pick_linked(&mut s, &linked_gl(1), D1, 10, 5),
+        Err(TodoError::AlreadyOnList)
+    ));
+    assert!(matches!(
+        pick_linked(&mut s, &linked_gl(2), D1, 10, 5),
+        Err(TodoError::AlreadyOnList)
+    ));
+    // And a "+" pick of a linked issue is refused too.
+    assert!(matches!(
+        pick_gl(&mut s, &gl(ItemKind::Issue, 2), D1, 10, 5),
+        Err(TodoError::AlreadyOnList)
+    ));
+}
+
+#[test]
+fn linked_add_rolls_over_first() {
+    let (_t, mut s) = open();
+    let item = linked_gl(1);
+    let id = pick_linked(&mut s, &item, D1, 8, 1).unwrap();
+    tick(&mut s, id, true, D1, 10).unwrap();
+    // Next day the ticked entry is closed by the roll-over inside the add, so
+    // neither the limit nor the duplicate rule sees it.
+    let again = pick_linked(&mut s, &item, D2, 8, 1).unwrap();
+    assert_ne!(again, id);
+    assert_eq!(list_on(&mut s, D2, 1).items.len(), 1);
+}
+
+#[test]
+fn linked_absent_and_closed_ticks_and_logs() {
+    let (_t, mut s) = open();
+    let id = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[]),
+        &outcomes(&[(id, LinkedOutcome::Closed)]),
+    );
+    assert_eq!(n, 1);
+    let l = list_on(&mut s, D1, 5);
+    assert!(l.items[0].ticked);
+    assert!(matches!(
+        l.items[0].entry,
+        TodoEntry::Gitlab {
+            closed_in_source: true,
+            linked: true,
+            ..
+        }
+    ));
+    assert_eq!(
+        evs(&s, D1),
+        [EventView::ClosedInSource(subject(
+            ItemSource::Gitlab,
+            Some("invented/project#1"),
+            "Pozycja testowa 1"
+        ))]
+    );
+}
+
+#[test]
+fn linked_absent_and_open_refreshes_without_ticking() {
+    let (_t, mut s) = open();
+    let id = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let mut fresh = linked_gl(1);
+    fresh.title = "Nowy tytul linku".into();
+    fresh.web_url = Some("https://gitlab.example.invalid/invented/project/linked".into());
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[]),
+        &outcomes(&[(id, LinkedOutcome::Open(fresh))]),
+    );
+    assert_eq!(n, 1);
+    let l = list_on(&mut s, D1, 5);
+    assert!(!l.items[0].ticked);
+    assert_eq!(titles(&l), ["Nowy tytul linku"]);
+    assert!(matches!(
+        &l.items[0].entry,
+        TodoEntry::Gitlab { web_url: Some(u), .. } if u.ends_with("/linked")
+    ));
+    assert!(evs(&s, D1).is_empty());
+}
+
+#[test]
+fn linked_absent_and_unchecked_or_unknown_is_untouched() {
+    let (_t, mut s) = open();
+    let a = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[]),
+        &outcomes(&[(a, LinkedOutcome::Unchecked)]),
+    );
+    assert_eq!(n, 0);
+    let l = list_on(&mut s, D1, 5);
+    assert_eq!(l.open_count, 2);
+    assert!(evs(&s, D1).is_empty());
+}
+
+#[test]
+fn linked_present_in_the_list_refreshes_and_ignores_a_closed_outcome() {
+    let (_t, mut s) = open();
+    let id = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let mut renamed = linked_gl(1);
+    renamed.title = "Nowy tytul testowy".into();
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[&renamed]),
+        &outcomes(&[(id, LinkedOutcome::Closed)]),
+    );
+    assert_eq!(n, 1);
+    let l = list_on(&mut s, D1, 5);
+    assert!(!l.items[0].ticked);
+    assert_eq!(titles(&l), ["Nowy tytul testowy"]);
+}
+
+#[test]
+fn non_linked_absent_still_ticks_with_outcomes_around() {
+    let (_t, mut s) = open();
+    let plain = pick_gl(&mut s, &gl(ItemKind::Issue, 1), D1, 8, 5).unwrap();
+    let linked = pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    // An outcome keyed by a non-linked id does not change its rule.
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[]),
+        &outcomes(&[
+            (plain, LinkedOutcome::Unchecked),
+            (linked, LinkedOutcome::Unchecked),
+        ]),
+    );
+    assert_eq!(n, 1);
+    let l = list_on(&mut s, D1, 5);
+    assert!(l.items.iter().find(|i| i.id == plain).unwrap().ticked);
+    assert!(!l.items.iter().find(|i| i.id == linked).unwrap().ticked);
+}
+
+#[test]
+fn another_accounts_linked_entry_is_untouched() {
+    let (_t, mut s) = open();
+    let id = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let n = reconcile_gitlab(
+        &mut s,
+        "account-b",
+        &assigned(&[]),
+        &outcomes(&[(id, LinkedOutcome::Closed)]),
+        day(D1),
+        at(D1, 10, 0),
+    )
+    .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(list_on(&mut s, D1, 5).open_count, 1);
+}
+
+#[test]
+fn an_entry_removed_or_ticked_between_read_and_write_is_untouched() {
+    let (_t, mut s) = open();
+    let removed = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let ticked = pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    let read = open_linked(&mut s, ACC).unwrap();
+    assert_eq!(read.len(), 2);
+    remove(&mut s, removed, day(D1), at(D1, 9, 30)).unwrap();
+    tick(&mut s, ticked, true, D1, 9).unwrap();
+    let mut fresh = linked_gl(1);
+    fresh.title = "Nowy tytul testowy".into();
+    let n = reconcile_with(
+        &mut s,
+        &assigned(&[]),
+        &outcomes(&[
+            (removed, LinkedOutcome::Closed),
+            (ticked, LinkedOutcome::Closed),
+        ]),
+    );
+    assert_eq!(n, 0);
+    let l = list_on(&mut s, D1, 5);
+    assert_eq!(l.items.len(), 1);
+    // The user's tick stays the user's.
+    assert!(matches!(
+        l.items[0].entry,
+        TodoEntry::Gitlab {
+            closed_in_source: false,
+            ..
+        }
+    ));
+    assert!(
+        evs(&s, D1)
+            .iter()
+            .all(|e| !matches!(e, EventView::ClosedInSource(_)))
+    );
+}
+
+#[test]
+fn issue_note_data_marks_a_linked_entry() {
+    let (_t, mut s) = open();
+    pick_gl(&mut s, &gl(ItemKind::Issue, 1), D1, 8, 5).unwrap();
+    pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    let plain = gitlab_issue_note(&mut s, "invented/project#1")
+        .unwrap()
+        .unwrap();
+    assert!(!plain.linked);
+    let linked = gitlab_issue_note(&mut s, "invented/project#2")
+        .unwrap()
+        .unwrap();
+    assert!(linked.linked);
+    assert_eq!(linked.title, "Pozycja testowa 2");
+    assert_eq!(
+        linked.web_url.as_deref(),
+        Some("https://gitlab.example.invalid/invented/project/2")
+    );
+    assert_eq!(
+        gitlab_issue_note(&mut s, "invented/project#3").unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_half_set_linked_row_stays_listed_unreadable_and_hides_no_other() {
+    let (_t, mut s) = open();
+    let good = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let bad = pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    s.write::<_, StoreError>(|tx| {
+        tx.execute(
+            "UPDATE todo_items SET gitlab_iid = NULL WHERE id = ?1",
+            [bad],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let read = open_linked(&mut s, ACC).unwrap();
+    assert_eq!(read.len(), 2);
+    assert_eq!(read[0].id, good);
+    assert!(read[0].iid > 0);
+    assert_eq!((read[1].id, read[1].iid), (bad, 0));
 }

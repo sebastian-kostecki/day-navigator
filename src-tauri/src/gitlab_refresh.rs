@@ -30,7 +30,7 @@
 //! Logging: state kinds and elapsed time only. Never the host, a title, a
 //! reference, a URL, a count tied to names or a serde error.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -40,13 +40,13 @@ use std::time::{Duration, Instant};
 use chrono::{Local, TimeZone};
 use tauri::{AppHandle, Manager};
 
-use crate::cli::{CliRunner, GitlabConfig, GitlabHost};
+use crate::cli::{CliRunner, GitlabConfig, GitlabHost, IssueRef};
 use crate::events::{self, EventError, NewEvent};
-use crate::gitlab::fetch::{closed_window, fetch_assigned, fetch_recently_closed};
+use crate::gitlab::fetch::{closed_window, fetch_assigned, fetch_issue, fetch_recently_closed};
 use crate::gitlab::filter::{GitlabFilter, project_path};
 use crate::gitlab::{
     self, AssignedItems, ClosedItem, ClosedSection, FilteredOut, GitlabError, GitlabItem,
-    GitlabSnapshot, ItemKind,
+    GitlabSnapshot, IssueState, ItemKind,
 };
 use crate::health;
 use crate::hidden_issues::{
@@ -575,6 +575,9 @@ fn refresh_loop(app: AppHandle, settings_path: Option<PathBuf>, wake_rx: mpsc::R
     let mut resume_after = None;
     // The merge request whose notes call stopped the last round's MR checks.
     let mut mr_resume_after = None;
+    // The linked "To do" entry whose read ended the last round's linked checks
+    // at the per-round cap.
+    let mut linked_resume_after = None;
     // Whether the last round skipped the MR calls after an issue stop.
     let mut mr_skipped = false;
     // Session memory for new-assignment toasts while the store fails.
@@ -586,6 +589,7 @@ fn refresh_loop(app: AppHandle, settings_path: Option<PathBuf>, wake_rx: mpsc::R
             &runner,
             &mut resume_after,
             &mut mr_resume_after,
+            &mut linked_resume_after,
             &mut mr_skipped,
             &mut session_seen,
         )
@@ -640,12 +644,14 @@ fn refresh_interval(settings_path: &Option<PathBuf>) -> (u32, bool) {
 }
 
 /// Runs one round and returns how long to wait before the next one.
+#[allow(clippy::too_many_arguments)]
 fn refresh_round(
     app: &AppHandle,
     settings_path: &Option<PathBuf>,
     runner: &CliRunner,
     resume_after: &mut Option<u64>,
     mr_resume_after: &mut Option<u64>,
+    linked_resume_after: &mut Option<i64>,
     mr_skipped: &mut bool,
     session_seen: &mut SessionSeen,
 ) -> Duration {
@@ -695,6 +701,20 @@ fn refresh_round(
             .map(|days| fetch_closed_section(runner, cfg, &filter, days)),
         _ => None,
     };
+
+    // The state reads of the linked "To do" entries run `glab` too: after the
+    // full list, before the gate (never a call under it), and only on a
+    // successful round, the one `reconcile_input` accepts. Their failure never
+    // touches the round.
+    let linked_round = check_linked_round(
+        &store,
+        runner,
+        config.as_ref(),
+        &fetched,
+        Local::now().date_naive(),
+        *linked_resume_after,
+    );
+    *linked_resume_after = linked_round.resume_after;
 
     // The seen set is written before the gate, so the snapshot of this round
     // carries its NEW flags. One instant for the seen set and `shown_until`.
@@ -780,6 +800,7 @@ fn refresh_round(
         next.filter = filter.clone();
         next.filtered_out = filtered_out;
         next.closed = closed;
+        next.linked_unchecked = linked_round.unchecked.clone();
     }
     next.refresh_setting_invalid = refresh_invalid;
     next.refresh_minutes = minutes;
@@ -832,7 +853,7 @@ fn refresh_round(
     let to = state_label(&next);
     let may_notify = notify_input(&next).is_some();
     // "To do" reconciles on the full list, never the filtered one.
-    let todo_changed = reconcile_todo(app, &next, round_full.as_ref());
+    let todo_changed = reconcile_todo(app, &next, round_full.as_ref(), &linked_round.outcomes);
     // The wait starts when the snapshot is stored.
     next.next_refresh_at_ms = Some(source_refresh::next_refresh_at_ms(wait));
     *state.write() = next;
@@ -964,16 +985,147 @@ fn toast_new_assignments(app: &AppHandle, full: &AssignedItems, new_keys: &[Item
     }
 }
 
-/// Reconciles "To do" entries with a successful round's full list. Returns
-/// whether at least one row changed. A store error is logged by kind and changes
-/// nothing else.
-fn reconcile_todo(app: &AppHandle, next: &GitlabSnapshot, full: Option<&AssignedItems>) -> bool {
+/// The state reads of this round's linked "To do" entries (change
+/// `any-gitlab-issue`).
+#[derive(Debug, Default)]
+pub struct LinkedRound {
+    /// The outcome per entry id, for `todo::reconcile_gitlab`.
+    pub outcomes: HashMap<i64, todo::LinkedOutcome>,
+    /// The references of the entries that could not be checked.
+    pub unchecked: Vec<String>,
+    /// The id of the last entry read when more were left over the cap; the
+    /// next round passes it back so the rest comes first. `None` when every
+    /// absent entry was read.
+    pub resume_after: Option<i64>,
+}
+
+/// The most linked entries read in one round. The "To do" limit (20) bounds
+/// the rest, which follow next round, so a permanently unreadable entry cannot
+/// starve the others.
+const LINKED_READS_PER_ROUND: usize = 10;
+
+/// The round's linked state reads: only after a successful fetch with a config
+/// (the round `reconcile_input` accepts); anything else reads nothing.
+pub fn check_linked_round(
+    store: &StoreHandle,
+    runner: &CliRunner,
+    config: Option<&GitlabConfig>,
+    fetched: &Result<AssignedItems, GitlabError>,
+    today: chrono::NaiveDate,
+    resume_after: Option<i64>,
+) -> LinkedRound {
+    match (config, fetched) {
+        (Some(config), Ok(full)) => {
+            check_linked_from(store, runner, config, full, today, resume_after)
+        }
+        _ => LinkedRound::default(),
+    }
+}
+
+/// Reads the state of every open linked entry of `config`'s account that is
+/// missing from the round's full list (a present one is plainly open), one
+/// read-only call each, in order. Call only after a successful round, with no
+/// lock held: the store is read once and released before the first call.
+/// A `Failed` read leaves that entry `Unchecked`; the first `Unavailable` or
+/// `LoggedOut` marks that entry and every remaining one `Unchecked` and stops
+/// the reads. A failed read never fails the round. Logs carry counts only.
+pub fn check_linked(
+    store: &StoreHandle,
+    runner: &CliRunner,
+    config: &GitlabConfig,
+    full: &AssignedItems,
+    today: chrono::NaiveDate,
+) -> LinkedRound {
+    check_linked_from(store, runner, config, full, today, None)
+}
+
+/// `check_linked` reading at most `LINKED_READS_PER_ROUND` entries, those after
+/// `resume_after` (the previous round's `LinkedRound::resume_after`) first. An
+/// entry left over the cap gets no outcome, so it stays as it is, unflagged.
+pub fn check_linked_from(
+    store: &StoreHandle,
+    runner: &CliRunner,
+    config: &GitlabConfig,
+    full: &AssignedItems,
+    today: chrono::NaiveDate,
+    resume_after: Option<i64>,
+) -> LinkedRound {
+    let account = gitlab::account_key(config);
+    let entries = match store.with_store(today, |s| todo::open_linked(s, &account)) {
+        Ok(entries) => entries,
+        Err(e) => {
+            log::warn!("gitlab: linked checks skipped: {}", e.kind());
+            return LinkedRound::default();
+        }
+    };
+    let listed: HashSet<&str> = full
+        .issues
+        .iter()
+        .chain(&full.hidden_issues)
+        .map(|i| i.reference.as_str())
+        .collect();
+    let mut round = LinkedRound::default();
+    let (mut read, mut stopped) = (0_u32, false);
+    let mut absent: Vec<&todo::LinkedEntry> = entries
+        .iter()
+        .filter(|e| !listed.contains(e.reference.as_str()))
+        .collect();
+    // Those after the cursor first, then the rest.
+    if let Some(cursor) = resume_after {
+        let split = absent.partition_point(|e| e.id <= cursor);
+        absent.rotate_left(split);
+    }
+    let left_over = absent.len().saturating_sub(LINKED_READS_PER_ROUND);
+    absent.truncate(LINKED_READS_PER_ROUND);
+    if left_over > 0 {
+        round.resume_after = absent.last().map(|e| e.id);
+    }
+    for entry in absent {
+        let issue = IssueRef::from_stored(entry.project_id, entry.iid);
+        let outcome = match issue.filter(|_| !stopped) {
+            None => todo::LinkedOutcome::Unchecked,
+            Some(issue) => {
+                read += 1;
+                match fetch_issue(runner, &config.host, issue) {
+                    Ok((item, IssueState::Open)) => todo::LinkedOutcome::Open(item),
+                    Ok((_, IssueState::Closed)) => todo::LinkedOutcome::Closed,
+                    Err(GitlabError::Unavailable | GitlabError::LoggedOut) => {
+                        stopped = true;
+                        todo::LinkedOutcome::Unchecked
+                    }
+                    Err(_) => todo::LinkedOutcome::Unchecked,
+                }
+            }
+        };
+        if matches!(outcome, todo::LinkedOutcome::Unchecked) {
+            round.unchecked.push(entry.reference.clone());
+        }
+        round.outcomes.insert(entry.id, outcome);
+    }
+    if !round.outcomes.is_empty() {
+        log::info!(
+            "gitlab: linked checks: {read} read, {} unchecked, {left_over} left",
+            round.unchecked.len()
+        );
+    }
+    round
+}
+
+/// Reconciles "To do" entries with a successful round's full list and the
+/// round's linked state reads. Returns whether at least one row changed. A store
+/// error is logged by kind and changes nothing else.
+fn reconcile_todo(
+    app: &AppHandle,
+    next: &GitlabSnapshot,
+    full: Option<&AssignedItems>,
+    linked: &HashMap<i64, todo::LinkedOutcome>,
+) -> bool {
     let Some((items, account)) = reconcile_input(next, full) else {
         return false;
     };
     let now = Local::now().naive_local();
     let result = app.state::<StoreHandle>().with_store(now.date(), |s| {
-        todo::reconcile_gitlab(s, account, items, now.date(), now)
+        todo::reconcile_gitlab(s, account, items, linked, now.date(), now)
     });
     SOURCE.log_reconcile(result)
 }

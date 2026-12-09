@@ -302,9 +302,109 @@ pub struct IssueRef {
     pub iid: u64,
 }
 
+impl IssueRef {
+    /// From numbers read back from the store. `None` for a zero, which the
+    /// read-only guard refuses (`projects/0/...`).
+    pub(crate) fn from_stored(project_id: u64, iid: u64) -> Option<IssueRef> {
+        (project_id > 0 && iid > 0).then_some(IssueRef { project_id, iid })
+    }
+}
+
 impl std::fmt::Debug for IssueRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("IssueRef(..)")
+    }
+}
+
+/// Why a project path was refused. Carries no value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid project path")]
+pub struct ProjectPathError;
+
+/// A GitLab project path `group/sub/project`: 1-20 segments separated by `/`,
+/// each matching `[A-Za-z0-9_][A-Za-z0-9_.-]*`, at most 255 characters in all.
+/// It can never start a segment with `-` or `.`, hold `..`, `%`, a space or
+/// any other character, so it renders safely into one URL path segment.
+/// Debug is opaque so a path never reaches a log.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProjectPath(String);
+
+impl ProjectPath {
+    pub fn parse(input: &str) -> Result<ProjectPath, ProjectPathError> {
+        if input.is_empty() || input.len() > 255 {
+            return Err(ProjectPathError);
+        }
+        let mut segments = 0;
+        for segment in input.split('/') {
+            segments += 1;
+            let mut bytes = segment.bytes();
+            let first_ok = bytes
+                .next()
+                .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_');
+            let rest_ok =
+                bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+            if !first_ok || !rest_ok {
+                return Err(ProjectPathError);
+            }
+        }
+        if segments > 20 {
+            return Err(ProjectPathError);
+        }
+        Ok(ProjectPath(input.to_string()))
+    }
+
+    /// The path as written, segments joined by `/`.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The segments joined by `%2F`, for one URL path segment of the API.
+    pub fn render(&self) -> String {
+        self.0.replace('/', "%2F")
+    }
+}
+
+impl std::fmt::Debug for ProjectPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProjectPath(..)")
+    }
+}
+
+/// Why an issue number was refused. Carries no value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid issue number")]
+pub struct IssueIidError;
+
+/// An in-project issue number: a positive decimal of at most 20 digits with no
+/// leading zero, so it can only render as digits in a path. Debug is opaque.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct IssueIid(u64);
+
+impl IssueIid {
+    pub fn parse(input: &str) -> Result<IssueIid, IssueIidError> {
+        if input.is_empty()
+            || input.len() > 20
+            || input.starts_with('0')
+            || !input.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(IssueIidError);
+        }
+        input
+            .parse::<u64>()
+            .ok()
+            .filter(|n| *n > 0)
+            .map(IssueIid)
+            .ok_or(IssueIidError)
+    }
+
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+impl std::fmt::Debug for IssueIid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IssueIid(..)")
     }
 }
 
@@ -381,6 +481,17 @@ fn mr_notes_args(host: &GitlabHost, mr: &IssueRef) -> Vec<String> {
     ]
 }
 
+/// One issue read as a single object (no `--paginate`): `projects/<project>/issues/<iid>`
+/// where `<project>` is the numeric id or a path with `/` as `%2F`.
+fn single_issue_args(host: &GitlabHost, project: &str, iid: u64) -> Vec<String> {
+    vec![
+        "api".to_string(),
+        format!("projects/{project}/issues/{iid}"),
+        "--hostname".to_string(),
+        host.as_str().to_string(),
+    ]
+}
+
 /// Closed list of allowed calls. Adding one is a reviewed change in this file;
 /// the tests below guard that every argument list is read-only.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -410,6 +521,12 @@ pub enum CliCall {
     GhIssueComments(GithubRepo, GithubIssueNumber),
     /// GET of one merge request's notes, newest first (read-only).
     GlabMergeRequestNotes(GitlabHost, IssueRef),
+    /// GET of one issue by project path and number, used once when adding by
+    /// link (read-only, one object).
+    GlabIssueByPath(GitlabHost, ProjectPath, IssueIid),
+    /// GET of one issue by its numeric project id and number, used for every
+    /// later state check (read-only, one object).
+    GlabIssue(GitlabHost, IssueRef),
 }
 
 impl CliCall {
@@ -472,10 +589,22 @@ impl CliCall {
             },
         ));
         all.push(CliCall::GlabMergeRequestNotes(
-            host,
+            host.clone(),
             IssueRef {
                 project_id: 77,
                 iid: 34,
+            },
+        ));
+        all.push(CliCall::GlabIssueByPath(
+            host.clone(),
+            ProjectPath::parse("acme/sub/widgets").expect("valid example path"),
+            IssueIid::parse("12").expect("valid example iid"),
+        ));
+        all.push(CliCall::GlabIssue(
+            host,
+            IssueRef {
+                project_id: 77,
+                iid: 12,
             },
         ));
         all.push(CliCall::GhAssignedIssues(
@@ -498,7 +627,9 @@ impl CliCall {
             | CliCall::GlabRecentlyClosedMergeRequests(..)
             | CliCall::GlabReviewMergeRequests(..)
             | CliCall::GlabIssueNotes(..)
-            | CliCall::GlabMergeRequestNotes(..) => Tool::Glab,
+            | CliCall::GlabMergeRequestNotes(..)
+            | CliCall::GlabIssueByPath(..)
+            | CliCall::GlabIssue(..) => Tool::Glab,
             CliCall::GhVersion
             | CliCall::GhAuthStatus
             | CliCall::GhAssignedIssues(..)
@@ -539,6 +670,12 @@ impl CliCall {
             }
             CliCall::GlabIssueNotes(host, issue) => issue_notes_args(host, issue),
             CliCall::GlabMergeRequestNotes(host, mr) => mr_notes_args(host, mr),
+            CliCall::GlabIssueByPath(host, path, iid) => {
+                single_issue_args(host, &path.render(), iid.get())
+            }
+            CliCall::GlabIssue(host, issue) => {
+                single_issue_args(host, &issue.project_id.to_string(), issue.iid)
+            }
             CliCall::GhAssignedIssues(repo) => gh_assigned_issues_args(repo),
             CliCall::GhUser => vec!["api".to_string(), "user".to_string()],
             CliCall::GhIssueComments(repo, number) => gh_issue_comments_args(repo, number),
@@ -559,6 +696,8 @@ impl CliCall {
             CliCall::GlabReviewMergeRequests(..) => "glab:review-mrs",
             CliCall::GlabIssueNotes(..) => "glab:issue-notes",
             CliCall::GlabMergeRequestNotes(..) => "glab:mr-notes",
+            CliCall::GlabIssueByPath(..) => "glab:issue-by-path",
+            CliCall::GlabIssue(..) => "glab:issue",
             CliCall::GhAssignedIssues(..) => "gh:assigned-issues",
             CliCall::GhUser => "gh:user",
             CliCall::GhIssueComments(..) => "gh:issue-comments",
@@ -627,9 +766,9 @@ impl CliError {
 mod tests {
     use super::*;
 
-    const VARIANT_COUNT: usize = 14;
+    const VARIANT_COUNT: usize = 16;
 
-    const EXAMPLE_COUNT: usize = 19;
+    const EXAMPLE_COUNT: usize = 21;
 
     fn example_host() -> GitlabHost {
         GitlabHost::parse("gitlab.example.invalid").unwrap()
@@ -657,6 +796,8 @@ mod tests {
             CliCall::GhIssueComments(..) => 11,
             CliCall::GlabReviewMergeRequests(..) => 12,
             CliCall::GlabMergeRequestNotes(..) => 13,
+            CliCall::GlabIssueByPath(..) => 14,
+            CliCall::GlabIssue(..) => 15,
         }
     }
 
@@ -670,7 +811,7 @@ mod tests {
             assert!(o < VARIANT_COUNT, "ordinal out of range for {c:?}");
             seen[o] += 1;
         }
-        assert_eq!(seen, [1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 1]);
+        assert_eq!(seen, [1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 1, 1, 1]);
         let with_user = examples
             .iter()
             .filter(|c| {
@@ -698,6 +839,8 @@ mod tests {
                         | CliCall::GhAssignedIssues(..)
                         | CliCall::GhIssueComments(..)
                         | CliCall::GlabMergeRequestNotes(..)
+                        | CliCall::GlabIssueByPath(..)
+                        | CliCall::GlabIssue(..)
                 ),
                 "ALL must stay parameterless"
             );
@@ -752,6 +895,37 @@ mod tests {
                     })
                 })
             })
+    }
+
+    /// One project path segment, written out here on purpose (the guard must
+    /// not trust `ProjectPath`): `[A-Za-z0-9_][A-Za-z0-9_.-]*`.
+    fn guard_segment_ok(segment: &str) -> bool {
+        let bytes = segment.as_bytes();
+        !bytes.is_empty()
+            && (bytes[0].is_ascii_alphanumeric() || bytes[0] == b'_')
+            && bytes[1..]
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    }
+
+    /// Exactly `projects/<segment>(%2F<segment>){0,19}/issues/<number>` or
+    /// `projects/<number>/issues/<number>`. Any other `%`, a raw `/` inside the
+    /// path, a query or a suffix fails.
+    fn single_issue_endpoint_allowed(endpoint: &str) -> bool {
+        let Some((project, iid)) = endpoint
+            .strip_prefix("projects/")
+            .and_then(|rest| rest.split_once("/issues/"))
+        else {
+            return false;
+        };
+        if !guard_number_ok(iid) {
+            return false;
+        }
+        if guard_number_ok(project) {
+            return true;
+        }
+        let segments: Vec<&str> = project.split("%2F").collect();
+        segments.len() <= 20 && segments.iter().all(|s| guard_segment_ok(s))
     }
 
     /// `YYYY-MM-DD`, written out here on purpose (the guard must not trust
@@ -856,6 +1030,11 @@ mod tests {
             && args[2] == "--paginate"
             && args[3] == "--hostname"
             && GitlabHost::parse(args[4]).is_ok();
+        let gitlab_issue = args.len() == 4
+            && args[0] == "api"
+            && single_issue_endpoint_allowed(args[1])
+            && args[2] == "--hostname"
+            && GitlabHost::parse(args[3]).is_ok();
         let gh_issues = args.len() == 12
             && args[..3] == ["issue", "list", "-R"]
             && guard_repo_ok(args[3])
@@ -869,14 +1048,14 @@ mod tests {
             && guard_repo_ok(args[4])
             && args[5] == "--json"
             && args[6] == "comments";
-        if !simple && !gitlab_api && !gh_issues && !gh_user && !gh_comments {
+        if !simple && !gitlab_api && !gitlab_issue && !gh_issues && !gh_user && !gh_comments {
             return Err("not a known read-only shape".into());
         }
         for (i, a) in args.iter().enumerate() {
             if WRITE_FLAGS.contains(a) {
                 return Err(format!("write flag {a}"));
             }
-            let is_endpoint = gitlab_api && i == 1;
+            let is_endpoint = (gitlab_api || gitlab_issue) && i == 1;
             if !is_endpoint
                 && a.chars()
                     .any(|c| c.is_whitespace() || BAD_CHARS.contains(c))
@@ -1157,6 +1336,241 @@ mod tests {
                 "{flag}"
             );
         }
+    }
+
+    fn single_args(endpoint: &str) -> Vec<String> {
+        ["api", endpoint, "--hostname", "gitlab.example.invalid"]
+            .map(String::from)
+            .to_vec()
+    }
+
+    fn single_accepted(endpoint: &str) -> bool {
+        let args = single_args(endpoint);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        check_read_only(&args).is_ok()
+    }
+
+    fn args_contain_paginate(args: &[String]) -> bool {
+        args.iter().any(|a| a == "--paginate")
+    }
+
+    #[test]
+    fn single_issue_calls_have_exact_arguments_names_and_opaque_debug() {
+        let by_path = CliCall::GlabIssueByPath(
+            example_host(),
+            ProjectPath::parse("acme/sub/widgets").unwrap(),
+            IssueIid::parse("12").unwrap(),
+        );
+        assert_eq!(
+            by_path.args(),
+            [
+                "api",
+                "projects/acme%2Fsub%2Fwidgets/issues/12",
+                "--hostname",
+                "gitlab.example.invalid"
+            ]
+        );
+        assert_eq!(by_path.name(), "glab:issue-by-path");
+        assert_eq!(by_path.tool(), Tool::Glab);
+        let shown = format!("{by_path:?}");
+        assert!(!shown.contains("acme") && !shown.contains("12") && !shown.contains("example"));
+
+        let numeric = CliCall::GlabIssue(
+            example_host(),
+            IssueRef {
+                project_id: 77,
+                iid: 12,
+            },
+        );
+        assert_eq!(
+            numeric.args(),
+            [
+                "api",
+                "projects/77/issues/12",
+                "--hostname",
+                "gitlab.example.invalid"
+            ]
+        );
+        assert_eq!(numeric.name(), "glab:issue");
+        assert!(!args_contain_paginate(&numeric.args()));
+        assert!(!args_contain_paginate(&by_path.args()));
+    }
+
+    #[test]
+    fn guard_accepts_both_single_issue_shapes() {
+        assert!(single_accepted("projects/77/issues/12"));
+        assert!(single_accepted("projects/acme%2Fwidgets/issues/12"));
+        assert!(single_accepted("projects/a.b-c_d%2F_x%2Fy.z/issues/9"));
+        let twenty = vec!["a"; 20].join("%2F");
+        assert!(single_accepted(&format!("projects/{twenty}/issues/1")));
+    }
+
+    #[test]
+    fn guard_rejects_single_issue_near_misses() {
+        let twenty_one = vec!["a"; 21].join("%2F");
+        let bad = [
+            // a raw slash inside the path
+            "projects/acme/widgets/issues/12".to_string(),
+            // lowercase or any other escape
+            "projects/acme%2fwidgets/issues/12".to_string(),
+            "projects/acme%20widgets/issues/12".to_string(),
+            "projects/acme%252Fwidgets/issues/12".to_string(),
+            "projects/acme%2F%2Fwidgets/issues/12".to_string(),
+            "projects/acme%2F/issues/12".to_string(),
+            "projects/%2Facme/issues/12".to_string(),
+            // dot-dot and leading dash or dot
+            "projects/acme%2F..%2Fwidgets/issues/12".to_string(),
+            "projects/../issues/12".to_string(),
+            "projects/-acme/issues/12".to_string(),
+            "projects/acme%2F-widgets/issues/12".to_string(),
+            "projects/.acme/issues/12".to_string(),
+            // suffixes and queries
+            "projects/77/issues/12/notes".to_string(),
+            "projects/acme%2Fwidgets/issues/12/notes".to_string(),
+            "projects/77/issues/12?per_page=100".to_string(),
+            "projects/77/issues/12/".to_string(),
+            "projects/77/issues/12 ".to_string(),
+            // other resources
+            "projects/77/merge_requests/12".to_string(),
+            "projects/acme%2Fwidgets/merge_requests/12".to_string(),
+            "projects/77/issues".to_string(),
+            "/projects/77/issues/12".to_string(),
+            "groups/77/issues/12".to_string(),
+            // numbers
+            "projects/77/issues/0".to_string(),
+            "projects/77/issues/012".to_string(),
+            "projects/77/issues/:iid".to_string(),
+            "projects/:id/issues/12".to_string(),
+            format!("projects/77/issues/{}", "1".repeat(21)),
+            // too many segments
+            format!("projects/{twenty_one}/issues/1"),
+        ];
+        for ep in &bad {
+            assert!(!single_accepted(ep), "{ep:?}");
+        }
+    }
+
+    #[test]
+    fn guard_rejects_single_issue_extra_flags_and_bad_hosts() {
+        let ep = "projects/acme%2Fwidgets/issues/12";
+        let host = "gitlab.example.invalid";
+        assert!(check_read_only(&["api", ep, "--hostname", host]).is_ok());
+        assert!(check_read_only(&["api", ep, "--paginate", "--hostname", host]).is_err());
+        assert!(check_read_only(&["api", ep, "--hostname", host, "--paginate"]).is_err());
+        for flag in WRITE_FLAGS {
+            assert!(
+                check_read_only(&["api", ep, "--hostname", host, flag]).is_err(),
+                "{flag}"
+            );
+            assert!(
+                check_read_only(&["api", ep, "--hostname", host, flag, "x"]).is_err(),
+                "{flag}"
+            );
+            assert!(
+                check_read_only(&["api", ep, flag, "--hostname", host]).is_err(),
+                "{flag}"
+            );
+        }
+        assert!(check_read_only(&["api", ep, "--hostname", "a&b.invalid"]).is_err());
+        assert!(check_read_only(&["api", ep, "--hostname", "gitlab"]).is_err());
+        assert!(check_read_only(&["api", ep]).is_err());
+    }
+
+    #[test]
+    fn project_path_accepts_valid_paths_and_renders_with_encoded_slashes() {
+        let longest_segment = format!("a{}", "b".repeat(20));
+        for ok in [
+            "acme",
+            "acme/widgets",
+            "_a/b.c/d-e",
+            "a1/9z",
+            longest_segment.as_str(),
+        ] {
+            let path = ProjectPath::parse(ok).unwrap();
+            assert_eq!(path.as_str(), ok);
+            assert_eq!(path.render(), ok.replace('/', "%2F"));
+            assert_eq!(format!("{path:?}"), "ProjectPath(..)");
+        }
+        let twenty = vec!["a"; 20].join("/");
+        assert!(ProjectPath::parse(&twenty).is_ok());
+    }
+
+    #[test]
+    fn project_path_refuses_everything_else() {
+        let twenty_one = vec!["a"; 21].join("/");
+        let too_long = format!("{}/{}", "a".repeat(128), "b".repeat(127));
+        assert_eq!(too_long.len(), 256);
+        let bad = [
+            "",
+            "/",
+            "/acme",
+            "acme/",
+            "acme//widgets",
+            "..",
+            "acme/..",
+            "../acme",
+            "acme/../widgets",
+            "-acme",
+            "acme/-widgets",
+            ".acme",
+            "acme/.widgets",
+            "acme%2Fwidgets",
+            "acme%2fwidgets",
+            "acme widgets",
+            " acme",
+            "acme\n",
+            "acme?x=1",
+            "acme#frag",
+            "acme:id",
+            "acme\\widgets",
+            "ä/b",
+            twenty_one.as_str(),
+            too_long.as_str(),
+        ];
+        for b in bad {
+            assert!(ProjectPath::parse(b).is_err(), "{b:?}");
+        }
+    }
+
+    #[test]
+    fn issue_iid_accepts_positive_decimals_and_refuses_everything_else() {
+        assert_eq!(IssueIid::parse("1").unwrap().get(), 1);
+        assert_eq!(IssueIid::parse("12").unwrap().get(), 12);
+        assert_eq!(
+            IssueIid::parse("18446744073709551615").unwrap().get(),
+            u64::MAX
+        );
+        assert_eq!(
+            format!("{:?}", IssueIid::parse("12").unwrap()),
+            "IssueIid(..)"
+        );
+        let bad = [
+            "",
+            "0",
+            "00",
+            "012",
+            "+1",
+            "-1",
+            "1 ",
+            " 1",
+            "1a",
+            "1.0",
+            "٣",
+            // 20 digits, over u64::MAX
+            "99999999999999999999",
+            // 21 digits
+            "111111111111111111111",
+        ];
+        for b in bad {
+            assert!(IssueIid::parse(b).is_err(), "{b:?}");
+        }
+    }
+
+    #[test]
+    fn issue_ref_from_stored_refuses_zero() {
+        assert!(IssueRef::from_stored(77, 12).is_some());
+        assert!(IssueRef::from_stored(0, 12).is_none());
+        assert!(IssueRef::from_stored(77, 0).is_none());
     }
 
     /// Every character, in either id position, passes the guard only when it

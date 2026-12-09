@@ -429,6 +429,17 @@ INSERT INTO events_v19 SELECT id, at, kind, item_source, item_kind, reference, t
 DROP TABLE events;
 ALTER TABLE events_v19 RENAME TO events;",
     },
+    // v20 (change `any-gitlab-issue`): GitLab's project id and issue iid of an
+    // entry added by link. NULL on every existing row (not linked). Invariant,
+    // kept by the domain code: both set or both NULL, only on source = 'gitlab'
+    // issue rows. The table is not rebuilt, so the v8 CHECK stays as it is.
+    Migration {
+        version: 20,
+        sql: "ALTER TABLE todo_items ADD COLUMN gitlab_project_id INTEGER
+  CHECK (gitlab_project_id IS NULL OR gitlab_project_id > 0);
+ALTER TABLE todo_items ADD COLUMN gitlab_iid INTEGER
+  CHECK (gitlab_iid IS NULL OR gitlab_iid > 0);",
+    },
 ];
 
 /// Versions must start at 1 and rise by exactly 1.
@@ -466,6 +477,67 @@ mod tests {
         assert!(validate(&[]).is_ok());
         assert!(validate(&[m(1), m(2), m(3)]).is_ok());
         assert!(validate(MIGRATIONS).is_ok());
+    }
+
+    /// Change `any-gitlab-issue`: v20 adds the two nullable link columns. A v19
+    /// database with own, GitLab and GitHub rows keeps every row and the new
+    /// columns are NULL (not linked); the CHECK rejects a non-positive number.
+    #[test]
+    fn v20_upgrade_keeps_todo_rows_and_leaves_link_columns_null() {
+        use crate::store::Store;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("data");
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
+        let pos = MIGRATIONS
+            .iter()
+            .position(|m| m.sql.contains("gitlab_project_id"))
+            .expect("the link columns migration");
+        assert_eq!(MIGRATIONS[pos].version, 20);
+        {
+            let mut old = Store::open(&dir, &MIGRATIONS[..pos], today).unwrap();
+            assert_eq!(old.schema_version().unwrap(), 19);
+            old.write::<_, StoreError>(|tx| {
+                tx.execute_batch(
+                    "INSERT INTO own_tasks (id, space, title, created_at, updated_at) \
+                       VALUES (1, 'work', 'Zadanie testowe', '2026-11-23T07:00:00', '2026-11-23T07:00:00'); \
+                     INSERT INTO todo_items (source, own_task_id, picked_on, picked_at) \
+                       VALUES ('own', 1, '2026-11-23', '2026-11-23T08:00:00'); \
+                     INSERT INTO todo_items (source, gitlab_kind, gitlab_ref, gitlab_title, \
+                         gitlab_account, picked_on, picked_at) \
+                       VALUES ('gitlab', 'issue', 'invented/project#1', 'Pozycja', 'account-a', \
+                         '2026-11-23', '2026-11-23T08:01:00'); \
+                     INSERT INTO todo_items (source, github_ref, github_title, picked_on, picked_at) \
+                       VALUES ('github', 'octo-test/alpha#2', 'Zgloszenie', '2026-11-23', \
+                         '2026-11-23T08:02:00');",
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        }
+
+        let mut store = Store::open(&dir, MIGRATIONS, today).unwrap();
+        assert_eq!(store.schema_version().unwrap() as usize, MIGRATIONS.len());
+        let (rows, linked): (i64, i64) = store
+            .read::<_, StoreError>(|c| {
+                Ok(c.query_row(
+                    "SELECT count(*), \
+                            count(gitlab_project_id) + count(gitlab_iid) FROM todo_items",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap();
+        assert_eq!((rows, linked), (3, 0));
+        let bad = store.write::<_, StoreError>(|tx| {
+            tx.execute(
+                "UPDATE todo_items SET gitlab_project_id = 0, gitlab_iid = 1 \
+                 WHERE source = 'gitlab'",
+                [],
+            )?;
+            Ok(())
+        });
+        assert!(bad.is_err());
     }
 
     /// Change `send-report`: v19 rebuilds `events` for the `reportSent` kind. A

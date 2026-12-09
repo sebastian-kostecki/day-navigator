@@ -8,10 +8,12 @@ use chrono::{DateTime, Duration, FixedOffset, Local, NaiveDate, TimeZone};
 
 use super::notes::{IssueNote, parse_notes};
 use super::{
-    AssignedItems, ClosedItem, GitlabError, ItemKind, parse_issues, parse_merge_requests,
-    parse_recently_closed, split_review_requests,
+    AssignedItems, ClosedItem, GitlabError, GitlabItem, IssueState, ItemKind, parse_issues,
+    parse_merge_requests, parse_recently_closed, parse_single_issue, split_review_requests,
 };
-use crate::cli::{CliCall, CliRunner, GitlabConfig, GitlabHost, IssueRef, UpdatedAfter};
+use crate::cli::{
+    CliCall, CliRunner, GitlabConfig, GitlabHost, IssueIid, IssueRef, ProjectPath, UpdatedAfter,
+};
 
 /// Merge requests, then issues, then the review list. The first failure ends
 /// the round and the later calls are not started: no partial list. With a
@@ -135,6 +137,30 @@ pub fn fetch_merge_request_notes(
 ) -> Result<Vec<IssueNote>, GitlabError> {
     let out = runner.run(&CliCall::GlabMergeRequestNotes(host.clone(), mr))?;
     parse_notes(&out)
+}
+
+/// One issue by project path and number, read once when adding by link.
+/// Read-only; a 404 or 403 is `Failed`, no network is `Unavailable`, a logged-out
+/// `glab` is `LoggedOut`.
+pub fn fetch_issue_by_path(
+    runner: &CliRunner,
+    host: &GitlabHost,
+    path: &ProjectPath,
+    iid: &IssueIid,
+) -> Result<(GitlabItem, IssueState), GitlabError> {
+    let out = runner.run(&CliCall::GlabIssueByPath(host.clone(), path.clone(), *iid))?;
+    parse_single_issue(&out, host)
+}
+
+/// One issue by its stored numbers: the state check of a linked entry.
+/// Read-only; failures are classified as in `fetch_issue_by_path`.
+pub fn fetch_issue(
+    runner: &CliRunner,
+    host: &GitlabHost,
+    issue: IssueRef,
+) -> Result<(GitlabItem, IssueState), GitlabError> {
+    let out = runner.run(&CliCall::GlabIssue(host.clone(), issue))?;
+    parse_single_issue(&out, host)
 }
 
 #[cfg(test)]

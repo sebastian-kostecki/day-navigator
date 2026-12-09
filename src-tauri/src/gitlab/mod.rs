@@ -7,6 +7,7 @@
 
 pub mod fetch;
 pub mod filter;
+pub mod link;
 pub mod notes;
 
 use std::cmp::Reverse;
@@ -448,6 +449,32 @@ pub fn parse_recently_closed(
     Ok(closed)
 }
 
+/// Whether a single issue is open or closed in GitLab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueState {
+    Open,
+    Closed,
+}
+
+/// Reads the output of a single-issue `glab api` call: one JSON object (no
+/// pages) as the display item plus its state. `state` `opened` is `Open`,
+/// `closed` is `Closed`; a missing or any other state is `ResponseInvalid`, as
+/// is any serde error, with no content. The link is kept only on `host`.
+pub fn parse_single_issue(
+    json: &str,
+    host: &GitlabHost,
+) -> Result<(GitlabItem, IssueState), GitlabError> {
+    // The serde error is dropped on purpose: it can quote the response.
+    let raw: RawItem = serde_json::from_str(json).map_err(|_| GitlabError::ResponseInvalid)?;
+    let state = match raw.state.as_deref() {
+        Some("opened") => IssueState::Open,
+        Some("closed") => IssueState::Closed,
+        _ => return Err(GitlabError::ResponseInvalid),
+    };
+    let (_, item) = build_item(raw, host, ItemKind::Issue)?;
+    Ok((item, state))
+}
+
 /// Issues, newest update first (ties by reference).
 pub fn parse_issues(json: &str, host: &GitlabHost) -> Result<Vec<GitlabItem>, GitlabError> {
     parse_items(json, host, ItemKind::Issue)
@@ -551,6 +578,10 @@ pub struct GitlabSnapshot {
     /// Not sent to the webview.
     #[serde(skip)]
     pub account: Option<String>,
+    /// References of "To do" entries added by link whose state could not be
+    /// read this round (memory only). Empty when nothing was unchecked or no
+    /// reads ran.
+    pub linked_unchecked: Vec<String>,
 }
 
 impl GitlabSnapshot {
@@ -575,6 +606,7 @@ impl GitlabSnapshot {
             filtered_out: FilteredOut::default(),
             closed: None,
             account: None,
+            linked_unchecked: Vec::new(),
         }
     }
 }
@@ -615,6 +647,8 @@ pub fn next_snapshot(
         filtered_out: FilteredOut::default(),
         closed: None,
         account: None,
+        // The round sets it after its state reads, on success only.
+        linked_unchecked: Vec::new(),
     };
     let items = match outcome {
         Ok(items) => {
@@ -915,6 +949,111 @@ mod tests {
         assert!(v.get("iid").is_none() && v.get("projectId").is_none());
         let mr = &parse_merge_requests(&json, &host()).unwrap()[0];
         assert_eq!((mr.id, mr.iid, mr.project_id), (901, 12, 77));
+    }
+
+    fn single_json(state: &str, web_url: &str) -> String {
+        format!(
+            r#"{{"id":901,"iid":12,"project_id":77,"title":"Invented title","web_url":"{web_url}","updated_at":"2026-03-02T10:00:00Z","references":{{"full":"g/p#12"}},"state":"{state}","labels":["bug"]}}"#
+        )
+    }
+
+    #[test]
+    fn a_single_opened_issue_is_open() {
+        let json = single_json("opened", &url("g/p/-/issues/12"));
+        let (item, state) = parse_single_issue(&json, &host()).unwrap();
+        assert_eq!(state, IssueState::Open);
+        assert_eq!(item.kind, ItemKind::Issue);
+        assert_eq!((item.id, item.project_id, item.iid), (901, 77, 12));
+        assert_eq!(item.reference, "g/p#12");
+        assert_eq!(item.title, "Invented title");
+        assert_eq!(
+            item.web_url.as_deref(),
+            Some(url("g/p/-/issues/12").as_str())
+        );
+        assert_eq!(item.labels.len(), 1);
+        assert!(!item.draft && !item.is_new && item.hidden_at_ms.is_none());
+    }
+
+    #[test]
+    fn a_single_closed_issue_is_closed() {
+        let json = single_json("closed", &url("g/p/-/issues/12"));
+        let (_, state) = parse_single_issue(&json, &host()).unwrap();
+        assert_eq!(state, IssueState::Closed);
+    }
+
+    #[test]
+    fn an_unknown_or_missing_state_is_response_invalid() {
+        for state in ["locked", "merged", "open", "Opened", "", "all"] {
+            let json = single_json(state, &url("g/p/-/issues/12"));
+            assert_eq!(
+                parse_single_issue(&json, &host()),
+                Err(GitlabError::ResponseInvalid),
+                "{state:?}"
+            );
+        }
+        let no_state = raw_json(901, 12, 77, "g/p#12");
+        assert_eq!(
+            parse_single_issue(&no_state, &host()),
+            Err(GitlabError::ResponseInvalid)
+        );
+        let null_state = single_json("opened", &url("a")).replace("\"opened\"", "null");
+        assert_eq!(
+            parse_single_issue(&null_state, &host()),
+            Err(GitlabError::ResponseInvalid)
+        );
+    }
+
+    #[test]
+    fn a_single_issue_link_on_another_host_is_dropped() {
+        let json = single_json("opened", "https://other.example.invalid/g/p/-/issues/12");
+        let (item, state) = parse_single_issue(&json, &host()).unwrap();
+        assert_eq!(state, IssueState::Open);
+        assert!(item.web_url.is_none());
+    }
+
+    #[test]
+    fn a_single_issue_must_be_one_object() {
+        let one = single_json("opened", &url("a"));
+        for json in [
+            String::new(),
+            "[]".to_string(),
+            format!("[{one}]"),
+            format!("{one}{one}"),
+            format!("{one} trailing"),
+            one[..one.len() - 10].to_string(),
+            "null".to_string(),
+        ] {
+            assert_eq!(
+                parse_single_issue(&json, &host()),
+                Err(GitlabError::ResponseInvalid),
+                "{json:?}"
+            );
+        }
+        // Surrounding whitespace (the trailing newline of the output) is fine.
+        assert!(parse_single_issue(&format!("{one}\n"), &host()).is_ok());
+    }
+
+    #[test]
+    fn a_zero_identity_in_a_single_issue_is_response_invalid() {
+        let json = single_json("opened", &url("a")).replace("\"iid\":12", "\"iid\":0");
+        assert_eq!(
+            parse_single_issue(&json, &host()),
+            Err(GitlabError::ResponseInvalid)
+        );
+    }
+
+    #[test]
+    fn single_issue_errors_never_leak_response_content() {
+        let json = r#"{"id":1,"title":"LEAK-MARKER-SINGLE","state":"opened""#;
+        let err = parse_single_issue(json, &host()).unwrap_err();
+        for text in [format!("{err:?}"), err.to_string(), err.message_pl()] {
+            assert!(!text.contains("LEAK-MARKER"), "{text}");
+        }
+        let wrong = single_json("weird", &url("a")).replace("Invented title", "LEAK-MARKER-SINGLE");
+        let err = parse_single_issue(&wrong, &host()).unwrap_err();
+        for text in [format!("{err:?}"), err.to_string(), err.message_pl()] {
+            assert!(!text.contains("LEAK-MARKER"), "{text}");
+        }
     }
 
     #[test]
@@ -2192,7 +2331,7 @@ mod tests {
         let mut s = GitlabSnapshot::starting();
         assert_eq!(
             serde_json::to_string(&s).unwrap(),
-            r#"{"state":{"state":"starting"},"items":null,"lastSuccessMs":null,"checkedAtMs":null,"refreshing":false,"seq":0,"hiddenCheckFailed":0,"ownCommentsKnown":false,"hiddenError":null,"refreshSettingInvalid":false,"filterActive":false,"filter":{"projects":{"include":[],"exclude":[]},"labels":{"include":[],"exclude":[]},"milestones":{"include":[],"exclude":[]},"closedDays":null},"refreshMinutes":10,"nextRefreshAtMs":null,"filterInvalid":false,"filteredOut":{"mergeRequests":0,"issues":0,"hiddenIssues":0,"reviewRequests":0,"hiddenMergeRequests":0},"closed":null}"#
+            r#"{"state":{"state":"starting"},"items":null,"lastSuccessMs":null,"checkedAtMs":null,"refreshing":false,"seq":0,"hiddenCheckFailed":0,"ownCommentsKnown":false,"hiddenError":null,"refreshSettingInvalid":false,"filterActive":false,"filter":{"projects":{"include":[],"exclude":[]},"labels":{"include":[],"exclude":[]},"milestones":{"include":[],"exclude":[]},"closedDays":null},"refreshMinutes":10,"nextRefreshAtMs":null,"filterInvalid":false,"filteredOut":{"mergeRequests":0,"issues":0,"hiddenIssues":0,"reviewRequests":0,"hiddenMergeRequests":0},"closed":null,"linkedUnchecked":[]}"#
         );
         s.closed = Some(ClosedSection {
             days: 7,

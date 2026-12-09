@@ -14,11 +14,12 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::{CHANGED_EVENT, TodoError, TodoList};
 use crate::blocking;
+use crate::cli::CliRunner;
 use crate::github::{GithubIssue, GithubSnapshot};
 use crate::github_refresh::GithubRefreshState;
 use crate::gitlab::{AssignedItems, GitlabItem, ItemKind};
 use crate::gitlab_refresh::GitlabRefreshState;
-use crate::settings::load_todo_limit;
+use crate::settings::{load_gitlab_settings, load_todo_limit};
 use crate::settings_file::settings_path;
 use crate::store::{Store, StoreHandle};
 
@@ -153,6 +154,43 @@ pub async fn add_todo_gitlab_item(
         move |store, today, now, limit| {
             let (item, account) = item.zip(account).ok_or(TodoError::NotInGitlabList)?;
             super::add_gitlab(store, &account, &item, today, now, limit.clone()).map(|_| ())
+        },
+    )
+    .await
+}
+
+/// Adds any GitLab issue by its pasted link (change `any-gitlab-issue`). Rust
+/// parses the link, reads the issue (one read-only call, on the blocking pool
+/// and outside any store lock) and refuses a closed one; only then does the
+/// entry go in through `run`. Logs carry the error kind only.
+#[tauri::command]
+pub async fn add_todo_gitlab_link(app: AppHandle, url: String) -> Result<TodoList, TodoError> {
+    let path = settings_path(&app);
+    let read = blocking(move || {
+        // A missing `gitlab` block cannot serve a link; an invalid one is
+        // reported as such.
+        let config = match path.as_ref().map(|p| load_gitlab_settings(p)) {
+            None | Some(Ok(None)) => None,
+            Some(Ok(Some(config))) => Some(config),
+            Some(Err(_)) => return Err(TodoError::GitlabSettingsInvalid),
+        };
+        super::link::read_link(&CliRunner::system(), config.as_ref(), &url)
+    })
+    .await;
+    let read = match read {
+        Ok(read) => read,
+        Err(e) => {
+            log::debug!("todo: add gitlab link refused: {}", e.kind());
+            return Err(e);
+        }
+    };
+    run(
+        &app,
+        "add gitlab link",
+        Call::Mutation,
+        move |store, today, now, limit| {
+            super::add_gitlab_linked(store, &read.account, &read.item, today, now, limit.clone())
+                .map(|_| ())
         },
     )
     .await

@@ -60,6 +60,19 @@
   gap: var(--space-1h);
 }
 
+/* "Dodaj z linku": the field grows, the button sits on its baseline. */
+.todo-link {
+  padding: var(--space-2h) var(--space-4);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.todo-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2h);
+}
+
 /* "Do wyboru": compact rows without a divider, 44×36 add button. */
 .todo-pick .dn-row {
   min-height: var(--size-touch);

@@ -4,6 +4,7 @@ import type { ItemKind } from "../gitlab/types";
 import {
   addTodoGithubItem,
   addTodoGitlabItem,
+  addTodoGitlabLink,
   addTodoOwnTask,
   listTodo,
   removeTodo,
@@ -150,6 +151,10 @@ export function useTodo() {
       mutate(() => addTodoGitlabItem(kind, reference)),
     [mutate],
   );
+  const addGitlabLink = useCallback(
+    (url: string): MutationResult => mutate(() => addTodoGitlabLink(url)),
+    [mutate],
+  );
   const addGithub = useCallback(
     (reference: string): MutationResult => mutate(() => addTodoGithubItem(reference)),
     [mutate],
@@ -171,6 +176,7 @@ export function useTodo() {
     refresh: reload,
     addOwn,
     addGitlab,
+    addGitlabLink,
     addGithub,
     setTicked,
     remove,

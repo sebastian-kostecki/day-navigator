@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use day_navigator_lib::cli::{
-    CliRunner, GitlabConfig, GitlabHost, GitlabUser, IssueRef, UpdatedAfter,
+    CliRunner, GitlabConfig, GitlabHost, GitlabUser, IssueIid, IssueRef, ProjectPath, UpdatedAfter,
 };
 use day_navigator_lib::gitlab::fetch::{
-    fetch_assigned, fetch_issue_notes, fetch_merge_request_notes, fetch_recently_closed,
+    fetch_assigned, fetch_issue, fetch_issue_by_path, fetch_issue_notes, fetch_merge_request_notes,
+    fetch_recently_closed,
 };
 use day_navigator_lib::gitlab::notes::IssueNote;
-use day_navigator_lib::gitlab::{GitlabError, GitlabLabel, ItemKind};
+use day_navigator_lib::gitlab::{GitlabError, GitlabLabel, IssueState, ItemKind};
 
 const MARKER: &str = "LEAK-MARKER-TITLE-7c1e";
 
@@ -522,4 +523,159 @@ fn merge_request_notes_unavailable_and_bad_json_are_errors() {
         assert!(!text.contains("LEAK-MARKER-NOTE-4b2d"), "{text}");
         assert!(!text.contains("example.invalid"), "{text}");
     }
+}
+
+// ------------------------------------------------------------ single issue
+
+fn widgets_path() -> ProjectPath {
+    ProjectPath::parse("acme/widgets").unwrap()
+}
+
+fn iid(text: &str) -> IssueIid {
+    IssueIid::parse(text).unwrap()
+}
+
+fn by_path(
+    scenario: &str,
+    path: &ProjectPath,
+    number: &IssueIid,
+) -> Result<(day_navigator_lib::gitlab::GitlabItem, IssueState), GitlabError> {
+    fetch_issue_by_path(&runner(scenario), &gitlab_host(), path, number)
+}
+
+#[test]
+fn an_open_issue_is_read_by_path_and_by_ids() {
+    let (item, state) = by_path("gitlab-issue-open", &widgets_path(), &iid("12")).expect("issue");
+    assert_eq!(state, IssueState::Open);
+    assert_eq!(item.kind, ItemKind::Issue);
+    assert_eq!(item.reference, "acme/widgets#12");
+    assert_eq!(item.title, "Widget crashes on start");
+    assert_eq!((item.id, item.project_id, item.iid), (5002, 102, 12));
+    assert_eq!(
+        item.web_url.as_deref(),
+        Some("https://gitlab.example.invalid/acme/widgets/-/issues/12")
+    );
+
+    let numeric = fetch_issue(&runner("gitlab-issue-open"), &gitlab_host(), WITH_NOTES)
+        .expect("issue by ids");
+    assert_eq!(numeric, (item, IssueState::Open));
+}
+
+#[test]
+fn a_closed_issue_is_closed_by_path_and_by_ids() {
+    let (_, by_path_state) =
+        by_path("gitlab-issue-closed", &widgets_path(), &iid("12")).expect("issue");
+    assert_eq!(by_path_state, IssueState::Closed);
+    let (_, by_ids_state) = fetch_issue(&runner("gitlab-issue-closed"), &gitlab_host(), WITH_NOTES)
+        .expect("issue by ids");
+    assert_eq!(by_ids_state, IssueState::Closed);
+}
+
+#[test]
+fn a_404_is_failed_and_a_network_failure_is_unavailable() {
+    let missing = IssueRef {
+        project_id: 999,
+        iid: 1,
+    };
+    assert_eq!(
+        by_path("gitlab-issue-404", &widgets_path(), &iid("12")),
+        Err(GitlabError::Failed { exit_code: Some(1) })
+    );
+    assert_eq!(
+        fetch_issue(&runner("gitlab-issue-404"), &gitlab_host(), WITH_NOTES),
+        Err(GitlabError::Failed { exit_code: Some(1) })
+    );
+    // An issue the fake GitLab does not know is a 404 as well.
+    assert_eq!(
+        by_path("gitlab-issue-open", &widgets_path(), &iid("13")),
+        Err(GitlabError::Failed { exit_code: Some(1) })
+    );
+    assert_eq!(
+        fetch_issue(&runner("gitlab-issue-open"), &gitlab_host(), missing),
+        Err(GitlabError::Failed { exit_code: Some(1) })
+    );
+    assert_eq!(
+        by_path("gitlab-issue-no-network", &widgets_path(), &iid("12")),
+        Err(GitlabError::Unavailable)
+    );
+    assert_eq!(
+        fetch_issue(
+            &runner("gitlab-issue-no-network"),
+            &gitlab_host(),
+            WITH_NOTES
+        ),
+        Err(GitlabError::Unavailable)
+    );
+}
+
+#[test]
+fn single_issue_failures_keep_their_classes_and_leak_nothing() {
+    let cases = [
+        ("glab-no-network", GitlabError::Unavailable),
+        ("glab-logged-out", GitlabError::LoggedOut),
+        ("unknown-error", GitlabError::Failed { exit_code: Some(2) }),
+        ("gitlab-bad-json", GitlabError::ResponseInvalid),
+    ];
+    for (scenario, expected) in cases {
+        let err = by_path(scenario, &widgets_path(), &iid("12")).unwrap_err();
+        assert_eq!(err, expected, "{scenario}");
+        let err_ids = fetch_issue(&runner(scenario), &gitlab_host(), WITH_NOTES).unwrap_err();
+        assert_eq!(err_ids, expected, "{scenario}");
+        for text in [
+            format!("{err:?}"),
+            err.to_string(),
+            serde_json::to_string(&err).unwrap(),
+            err.message_pl(),
+        ] {
+            assert!(!text.contains(MARKER), "{scenario}: {text}");
+            assert!(!text.contains("example.invalid"), "{scenario}: {text}");
+            assert!(!text.contains("acme"), "{scenario}: {text}");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let r = CliRunner::with_programs(
+        dir.path().join("no-glab"),
+        dir.path().join("no-gh"),
+        Duration::from_secs(5),
+        Vec::new(),
+    );
+    assert_eq!(
+        fetch_issue(&r, &gitlab_host(), WITH_NOTES),
+        Err(GitlabError::ToolMissing)
+    );
+}
+
+#[test]
+fn the_path_call_sends_the_encoded_path_in_one_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("calls.log");
+    let r = CliRunner::with_programs(
+        fake(),
+        fake(),
+        Duration::from_secs(10),
+        vec![
+            (
+                "FAKE_CLI_SCENARIO".to_string(),
+                "gitlab-issue-open".to_string(),
+            ),
+            (
+                "FAKE_CLI_CALL_LOG".to_string(),
+                log.to_string_lossy().into_owned(),
+            ),
+        ],
+    );
+    fetch_issue_by_path(&r, &gitlab_host(), &widgets_path(), &iid("12")).expect("issue");
+    fetch_issue(&r, &gitlab_host(), WITH_NOTES).expect("issue by ids");
+    let lines: Vec<String> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "api projects/acme%2Fwidgets/issues/12 --hostname gitlab.example.invalid",
+            "api projects/102/issues/12 --hostname gitlab.example.invalid",
+        ]
+    );
 }

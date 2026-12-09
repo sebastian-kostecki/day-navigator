@@ -68,7 +68,78 @@ enum Endpoint {
         project_id: u64,
         iid: u64,
     },
+    /// `projects/<project_id or path%2F...>/issues/<iid>` (one issue, no query).
+    SingleIssue {
+        project: String,
+        iid: u64,
+    },
     Other,
+}
+
+fn parse_single_issue_endpoint(arg: &str) -> Option<Endpoint> {
+    let rest = arg.strip_prefix("projects/")?;
+    let (project, iid) = rest.split_once("/issues/")?;
+    if project.is_empty() || project.contains('/') {
+        return None;
+    }
+    Some(Endpoint::SingleIssue {
+        project: project.to_string(),
+        iid: iid.parse().ok()?,
+    })
+}
+
+/// The one issue the single-issue scenarios know: `acme/widgets#12`, global id
+/// 5002, project 102, asked for by the numeric id or by its encoded path.
+const SINGLE_ISSUE_KEYS: [&str; 2] = ["102", "acme%2Fwidgets"];
+const SINGLE_ISSUE_IID: u64 = 12;
+
+/// The body of the single-issue scenarios for a known issue: the same invented
+/// issue as `acme/widgets#12` of the assigned list, with the given state.
+fn single_issue_body(state: &str) -> String {
+    let mut v = serde_json::json!({
+        "id": 5002,
+        "iid": SINGLE_ISSUE_IID,
+        "project_id": NOTES_PROJECT_ID,
+        "title": "Widget crashes on start",
+        "web_url": "https://gitlab.example.invalid/acme/widgets/-/issues/12",
+        "updated_at": "2026-03-03T08:00:00.000Z",
+        "state": state,
+        "labels": [label_value(3, "needs-triage", "red", "#FFFFFF")],
+        "references": { "full": "acme/widgets#12" }
+    });
+    if state == "closed" {
+        v["closed_at"] = serde_json::json!("2026-03-06T08:00:00.000Z");
+    }
+    v.to_string()
+}
+
+/// The `gitlab-issue-*` scenarios: `-open` and `-closed` answer for the known
+/// issue and 404 for any other; `-404` always answers 404; `-no-network` has no
+/// network.
+fn gitlab_issue_scenario(scenario: &str) -> i32 {
+    let Endpoint::SingleIssue { project, iid } = endpoint() else {
+        return 98;
+    };
+    let known = SINGLE_ISSUE_KEYS.contains(&project.as_str()) && iid == SINGLE_ISSUE_IID;
+    match scenario {
+        "gitlab-issue-no-network" => {
+            eprint!("{GLAB_NO_NETWORK}");
+            1
+        }
+        "gitlab-issue-open" | "gitlab-issue-closed" if known => {
+            let state = if scenario == "gitlab-issue-open" {
+                "opened"
+            } else {
+                "closed"
+            };
+            println!("{}", single_issue_body(state));
+            0
+        }
+        _ => {
+            eprintln!("glab: 404 Not Found (HTTP 404)");
+            1
+        }
+    }
 }
 
 fn parse_notes_endpoint(arg: &str) -> Option<Endpoint> {
@@ -128,6 +199,9 @@ fn endpoint() -> Endpoint {
         }
         if let Some(notes) = parse_notes_endpoint(&arg) {
             return notes;
+        }
+        if let Some(single) = parse_single_issue_endpoint(&arg) {
+            return single;
         }
     }
     Endpoint::Other
@@ -361,7 +435,10 @@ fn gitlab_assigned_body(endpoint: &Endpoint, paged: bool) -> Option<String> {
         Endpoint::ClosedMergeRequests | Endpoint::ClosedIssues => {
             return gitlab_closed_body(endpoint);
         }
-        Endpoint::Notes { .. } | Endpoint::MrNotes { .. } | Endpoint::Other => return None,
+        Endpoint::Notes { .. }
+        | Endpoint::MrNotes { .. }
+        | Endpoint::SingleIssue { .. }
+        | Endpoint::Other => return None,
     };
     Some(body.to_string())
 }
@@ -785,6 +862,10 @@ fn main() {
         | "gitlab-notes-one-unavailable"
         | "gitlab-notes-bad-json"
         | "gitlab-two-pages" => gitlab_notes_scenario(&scenario),
+        "gitlab-issue-open"
+        | "gitlab-issue-closed"
+        | "gitlab-issue-404"
+        | "gitlab-issue-no-network" => gitlab_issue_scenario(&scenario),
         "gitlab-empty" => {
             println!("[]");
             0

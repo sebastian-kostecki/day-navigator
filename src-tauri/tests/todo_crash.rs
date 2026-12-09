@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
@@ -46,6 +47,16 @@ fn gitlab_item(n: i64) -> GitlabItem {
         labels: vec![],
         draft: false,
         review_requested: false,
+    }
+}
+
+/// An issue added by link: its reference differs from `gitlab_item`'s, and it
+/// carries the GitLab numbers.
+fn linked_item(n: i64) -> GitlabItem {
+    GitlabItem {
+        project_id: 7,
+        reference: format!("invented/linked#{n}"),
+        ..gitlab_item(n)
     }
 }
 
@@ -103,11 +114,45 @@ fn writer_process() {
             Ok(_) | Err(todo::TodoError::AlreadyOnList) => {}
             Err(e) => panic!("add_gitlab failed: {e:?}"),
         }
-        todo::reconcile_gitlab(&mut store, ACC, &AssignedItems::default(), today(), now()).unwrap();
+        todo::reconcile_gitlab(
+            &mut store,
+            ACC,
+            &AssignedItems::default(),
+            &HashMap::new(),
+            today(),
+            now(),
+        )
+        .unwrap();
         todo::add_github(&mut store, &github_issue(n), today(), now(), Ok(u32::MAX)).unwrap();
         todo::reconcile_github(
             &mut store,
             &[("octo-test/alpha".to_string(), &[])],
+            today(),
+            now(),
+        )
+        .unwrap();
+        // The last write of a round: a linked entry, then the source closing it.
+        match todo::add_gitlab_linked(
+            &mut store,
+            ACC,
+            &linked_item(n),
+            today(),
+            now(),
+            Ok(u32::MAX),
+        ) {
+            Ok(_) | Err(todo::TodoError::AlreadyOnList) => {}
+            Err(e) => panic!("add_gitlab_linked failed: {e:?}"),
+        }
+        let outcomes: HashMap<i64, todo::LinkedOutcome> = todo::open_linked(&mut store, ACC)
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.id, todo::LinkedOutcome::Closed))
+            .collect();
+        todo::reconcile_gitlab(
+            &mut store,
+            ACC,
+            &AssignedItems::default(),
+            &outcomes,
             today(),
             now(),
         )
@@ -234,6 +279,31 @@ fn crash_never_loses_or_half_applies_a_pick_or_tick() {
         assert!(
             github_ticked as u64 >= last,
             "{ctx}: lost github reconcile tick"
+        );
+        // A linked entry of an acknowledged round was closed by the source, and
+        // the link numbers are never half set.
+        if last > 0 {
+            assert_eq!(
+                scalar(
+                    &store,
+                    &format!(
+                        "SELECT count(*) FROM todo_items WHERE gitlab_ref = 'invented/linked#{last}' \
+                         AND gitlab_project_id = 7 AND gitlab_iid = {last} \
+                         AND ticked_by = 'source'"
+                    )
+                ),
+                1,
+                "{ctx}: lost linked pick or its reconcile tick"
+            );
+        }
+        assert_eq!(
+            scalar(
+                &store,
+                "SELECT count(*) FROM todo_items \
+                 WHERE (gitlab_project_id IS NULL) != (gitlab_iid IS NULL)"
+            ),
+            0,
+            "{ctx}: half link"
         );
         // A pick is committed in one write: every own entry points at a task.
         assert_eq!(

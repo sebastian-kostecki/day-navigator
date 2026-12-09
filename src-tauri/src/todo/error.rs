@@ -24,6 +24,24 @@ pub enum TodoError {
     NotInGitlabList,
     #[error("the item is not in the current github list")]
     NotInGithubList,
+    #[error("gitlab is not configured")]
+    GitlabNotConfigured,
+    #[error("the link is not a gitlab issue link")]
+    InvalidLink,
+    #[error("the link points outside the configured gitlab")]
+    WrongHost,
+    #[error("the link points to a merge request")]
+    MergeRequestLink,
+    #[error("the link does not point to an issue")]
+    NotAnIssueLink,
+    #[error("gitlab is unavailable")]
+    GitlabUnavailable,
+    #[error("glab is logged out")]
+    GitlabLoggedOut,
+    #[error("the issue could not be read")]
+    IssueNotFound,
+    #[error("the issue is already closed")]
+    IssueClosed,
     #[error("the todo settings block is invalid")]
     SettingsInvalid,
     #[error("the app config dir cannot be resolved")]
@@ -45,6 +63,15 @@ impl TodoError {
             TodoError::NotFound => "NotFound",
             TodoError::NotInGitlabList => "NotInGitlabList",
             TodoError::NotInGithubList => "NotInGithubList",
+            TodoError::GitlabNotConfigured => "GitlabNotConfigured",
+            TodoError::InvalidLink => "InvalidLink",
+            TodoError::WrongHost => "WrongHost",
+            TodoError::MergeRequestLink => "MergeRequestLink",
+            TodoError::NotAnIssueLink => "NotAnIssueLink",
+            TodoError::GitlabUnavailable => "GitlabUnavailable",
+            TodoError::GitlabLoggedOut => "GitlabLoggedOut",
+            TodoError::IssueNotFound => "IssueNotFound",
+            TodoError::IssueClosed => "IssueClosed",
             TodoError::SettingsInvalid => "SettingsInvalid",
             TodoError::ConfigDirUnresolved => "ConfigDirUnresolved",
             TodoError::Background => "Background",

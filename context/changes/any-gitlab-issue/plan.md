@@ -496,19 +496,19 @@ v20 adds two nullable columns. Existing entries stay non-linked and behave exact
 
 #### Automated
 
-- [x] 1.1 cargo test passes with guard, link parser, single-issue parsing and fake-cli fetch tests
-- [x] 1.2 cargo clippy and cargo fmt --check pass
+- [x] 1.1 cargo test passes with guard, link parser, single-issue parsing and fake-cli fetch tests — 9f5c83b
+- [x] 1.2 cargo clippy and cargo fmt --check pass — 9f5c83b
 
 #### Manual
 
-- [x] 1.3 Real glab returns an issue for a %2F-encoded project path
+- [x] 1.3 Real glab returns an issue for a %2F-encoded project path — 9f5c83b
 
 ### Phase 2: Store and domain rules
 
 #### Automated
 
-- [ ] 2.1 cargo test passes with migration v20, add_gitlab_linked, reconcile matrix and crash harness tests
-- [ ] 2.2 cargo clippy and cargo fmt --check pass
+- [x] 2.1 cargo test passes with migration v20, add_gitlab_linked, reconcile matrix and crash harness tests
+- [x] 2.2 cargo clippy and cargo fmt --check pass
 
 ### Phase 3: Commands, refresh round and issue notes
 

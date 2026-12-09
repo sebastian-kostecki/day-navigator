@@ -30,7 +30,7 @@
 //! Logging: state kinds and elapsed time only. Never the host, a title, a
 //! reference, a URL, a count tied to names or a serde error.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -973,7 +973,8 @@ fn reconcile_todo(app: &AppHandle, next: &GitlabSnapshot, full: Option<&Assigned
     };
     let now = Local::now().naive_local();
     let result = app.state::<StoreHandle>().with_store(now.date(), |s| {
-        todo::reconcile_gitlab(s, account, items, now.date(), now)
+        // Phase 3 wires the state outcomes of linked entries.
+        todo::reconcile_gitlab(s, account, items, &HashMap::new(), now.date(), now)
     });
     SOURCE.log_reconcile(result)
 }

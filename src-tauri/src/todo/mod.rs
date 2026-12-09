@@ -78,6 +78,8 @@ pub enum TodoEntry {
         title: String,
         web_url: Option<String>,
         closed_in_source: bool,
+        /// Added by link: ticks only when GitLab reports the issue closed.
+        linked: bool,
     },
     Github {
         /// Lowercase `owner/name#N`.
@@ -145,6 +147,7 @@ struct Row {
     gitlab_ref: Option<String>,
     gitlab_title: Option<String>,
     gitlab_url: Option<String>,
+    gitlab_linked: bool,
     github_ref: Option<String>,
     github_title: Option<String>,
     github_url: Option<String>,
@@ -162,7 +165,7 @@ fn read_live(tx: &Transaction<'_>) -> Result<Vec<Row>, rusqlite::Error> {
         "SELECT t.id, t.source, t.own_task_id, t.gitlab_kind, t.gitlab_ref, t.gitlab_title, \
                 t.gitlab_url, t.github_ref, t.github_title, t.github_url, \
                 t.picked_on, t.picked_at, t.ticked_at, t.ticked_by, \
-                o.space, o.title, o.done_at \
+                o.space, o.title, o.done_at, t.gitlab_project_id IS NOT NULL \
          FROM todo_items t LEFT JOIN own_tasks o ON o.id = t.own_task_id \
          WHERE t.removed_at IS NULL AND t.closed_at IS NULL",
     )?;
@@ -185,6 +188,7 @@ fn read_live(tx: &Transaction<'_>) -> Result<Vec<Row>, rusqlite::Error> {
             own_space: r.get(14)?,
             own_title: r.get(15)?,
             own_done_at: r.get(16)?,
+            gitlab_linked: r.get(17)?,
         })
     })?
     .collect()
@@ -223,6 +227,7 @@ impl Row {
                 title: self.gitlab_title.ok_or_else(corrupt)?,
                 web_url: self.gitlab_url,
                 closed_in_source: self.ticked_by.as_deref() == Some("source"),
+                linked: self.gitlab_linked,
             },
             "github" => TodoEntry::Github {
                 reference: self.github_ref.ok_or_else(corrupt)?,
@@ -350,10 +355,52 @@ pub fn add_gitlab(
     now: NaiveDateTime,
     limit: Result<u32, TodoError>,
 ) -> Result<i64, TodoError> {
+    insert_gitlab(store, account, item, item.kind, None, today, now, limit)
+}
+
+/// Picks a GitLab issue read by link (change `any-gitlab-issue`), under the
+/// config's `account`. Same roll-over, limit and duplicate rules as
+/// `add_gitlab`; the row also stores the issue's project id and iid, which mark
+/// it as linked. Returns the new entry's id.
+pub fn add_gitlab_linked(
+    store: &mut Store,
+    account: &str,
+    item: &GitlabItem,
+    today: NaiveDate,
+    now: NaiveDateTime,
+    limit: Result<u32, TodoError>,
+) -> Result<i64, TodoError> {
+    let ids = match (i64::try_from(item.project_id), i64::try_from(item.iid)) {
+        (Ok(p), Ok(i)) if p > 0 && i > 0 => (p, i),
+        _ => return Err(corrupt().into()),
+    };
+    insert_gitlab(
+        store,
+        account,
+        item,
+        ItemKind::Issue,
+        Some(ids),
+        today,
+        now,
+        limit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_gitlab(
+    store: &mut Store,
+    account: &str,
+    item: &GitlabItem,
+    item_kind: ItemKind,
+    linked_ids: Option<(i64, i64)>,
+    today: NaiveDate,
+    now: NaiveDateTime,
+    limit: Result<u32, TodoError>,
+) -> Result<i64, TodoError> {
     store.write(|tx| {
         roll_over_in(tx, today)?;
         let limit = limit?;
-        let kind = kind_text(item.kind);
+        let kind = kind_text(item_kind);
         let live: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM todo_items WHERE gitlab_kind = ?1 AND gitlab_ref = ?2 \
                AND removed_at IS NULL AND closed_at IS NULL)",
@@ -364,17 +411,23 @@ pub fn add_gitlab(
             return Err(TodoError::AlreadyOnList);
         }
         check_limit(tx, today, limit)?;
+        let (project_id, iid) = match linked_ids {
+            Some((p, i)) => (Some(p), Some(i)),
+            None => (None, None),
+        };
         tx.execute(
             "INSERT INTO todo_items \
                (source, gitlab_kind, gitlab_ref, gitlab_title, gitlab_url, gitlab_account, \
-                picked_on, picked_at) \
-             VALUES ('gitlab', ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                gitlab_project_id, gitlab_iid, picked_on, picked_at) \
+             VALUES ('gitlab', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             (
                 kind,
                 &item.reference,
                 &item.title,
                 &item.web_url,
                 account,
+                project_id,
+                iid,
                 day_text(today),
                 stamp(now),
             ),
@@ -383,25 +436,98 @@ pub fn add_gitlab(
     })
 }
 
-/// The title of a GitLab issue entry on the "To do" list, by its reference.
-/// Read-only; the issue notes use it for an issue that is no longer on the
-/// GitLab lists. `None` when no live entry has that reference.
-pub fn gitlab_issue_title(
+/// What the issue notes need of a GitLab issue entry on the "To do" list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodoIssueNote {
+    pub title: String,
+    pub web_url: Option<String>,
+    /// The entry was added by link (it has the issue's GitLab numbers).
+    pub linked: bool,
+}
+
+/// The note data of a GitLab issue entry on the "To do" list, by its
+/// reference. Read-only; the issue notes use it for an issue that is no longer
+/// on the GitLab lists. `None` when no live entry has that reference; with
+/// several, the latest.
+pub fn gitlab_issue_note(
     store: &mut Store,
     reference: &str,
-) -> Result<Option<String>, StoreError> {
+) -> Result<Option<TodoIssueNote>, StoreError> {
     store.read(|conn| {
         conn.query_row(
-            "SELECT gitlab_title FROM todo_items \
+            "SELECT gitlab_title, gitlab_url, gitlab_project_id IS NOT NULL FROM todo_items \
              WHERE source = 'gitlab' AND gitlab_kind = ?1 AND gitlab_ref = ?2 \
                AND removed_at IS NULL \
              ORDER BY id DESC LIMIT 1",
             (kind_text(ItemKind::Issue), reference),
-            |r| r.get::<_, String>(0),
+            |r| {
+                Ok(TodoIssueNote {
+                    title: r.get(0)?,
+                    web_url: r.get(1)?,
+                    linked: r.get(2)?,
+                })
+            },
         )
         .optional()
         .map_err(StoreError::from)
     })
+}
+
+/// An open live entry added by link, as far as the state reads need it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedEntry {
+    pub id: i64,
+    pub reference: String,
+    pub project_id: u64,
+    pub iid: u64,
+}
+
+/// The result of one state read of a linked entry that is missing from the
+/// round's full list.
+#[derive(Debug, Clone)]
+pub enum LinkedOutcome {
+    /// Still open in GitLab: refresh title and URL from this item.
+    Open(GitlabItem),
+    /// Closed in GitLab: tick it.
+    Closed,
+    /// Could not be checked: leave it alone.
+    Unchecked,
+}
+
+/// Open live linked entries of `account`, oldest first. Accountless rows are
+/// never linked (a link always records its account).
+pub fn open_linked(store: &mut Store, account: &str) -> Result<Vec<LinkedEntry>, TodoError> {
+    let rows = store.read(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT id, gitlab_ref, gitlab_project_id, gitlab_iid FROM todo_items \
+             WHERE source = 'gitlab' AND gitlab_project_id IS NOT NULL \
+               AND removed_at IS NULL AND closed_at IS NULL AND ticked_at IS NULL \
+               AND gitlab_account = ?1 \
+             ORDER BY id",
+        )?;
+        let rows = stmt
+            .query_map([account], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok::<_, StoreError>(rows)
+    })?;
+    rows.into_iter()
+        .map(|(id, reference, project_id, iid)| {
+            let iid = iid.ok_or_else(corrupt)?;
+            Ok(LinkedEntry {
+                id,
+                reference,
+                project_id: u64::try_from(project_id).map_err(|_| corrupt())?,
+                iid: u64::try_from(iid).map_err(|_| corrupt())?,
+            })
+        })
+        .collect()
 }
 
 /// Picks a GitHub issue (the caller took it from the live snapshot). The
@@ -578,6 +704,13 @@ pub fn remove(
     })
 }
 
+/// What `reconcile_gitlab` does with one open entry.
+enum Action<'a> {
+    Tick,
+    Refresh(&'a GitlabItem),
+    Keep,
+}
+
 /// Call only after a successful GitLab round; `account` is the key of the
 /// config `items` came from. Ticks (`ticked_by = 'source'`) every open live
 /// GitLab entry of that account (or picked before accounts were recorded)
@@ -587,11 +720,17 @@ pub fn remove(
 /// An issue or merge request the user hid (S-03, S-07) is still open and
 /// assigned, so it counts as present: hiding it never ticks its "To do" entry.
 /// A merge request awaiting the user's review counts as present too.
+/// An entry added by link (change `any-gitlab-issue`) is not ticked for being
+/// missing: it ticks only on a `Closed` outcome in `linked` (by entry id); an
+/// `Open` outcome refreshes its title and URL, and `Unchecked` or no outcome
+/// leaves it alone. A linked entry present in `items` is refreshed as above.
+/// Every update re-checks that the row is still live and unticked.
 /// Returns the number of entries changed (roll-over closings not counted).
 pub fn reconcile_gitlab(
     store: &mut Store,
     account: &str,
     items: &AssignedItems,
+    linked: &HashMap<i64, LinkedOutcome>,
     today: NaiveDate,
     now: NaiveDateTime,
 ) -> Result<usize, TodoError> {
@@ -608,7 +747,8 @@ pub fn reconcile_gitlab(
             .collect();
 
         let mut stmt = tx.prepare(
-            "SELECT id, gitlab_kind, gitlab_ref, gitlab_title, gitlab_url FROM todo_items \
+            "SELECT id, gitlab_kind, gitlab_ref, gitlab_title, gitlab_url, \
+                    gitlab_project_id IS NOT NULL FROM todo_items \
              WHERE source = 'gitlab' AND removed_at IS NULL AND closed_at IS NULL \
                AND ticked_at IS NULL \
                AND (gitlab_account IS NULL OR gitlab_account = ?1)",
@@ -621,6 +761,7 @@ pub fn reconcile_gitlab(
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
                     r.get::<_, Option<String>>(4)?,
+                    r.get::<_, bool>(5)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -628,34 +769,48 @@ pub fn reconcile_gitlab(
 
         let ts = stamp(now);
         let mut changed = 0;
-        for (id, kind, reference, title, url) in open {
+        for (id, kind, reference, title, url, is_linked) in open {
             let key = (kind.as_str(), reference.as_str());
-            match present.get(&key) {
-                None => {
-                    tx.execute(
-                        "UPDATE todo_items SET ticked_at = ?1, ticked_by = 'source' WHERE id = ?2",
+            let action = match present.get(&key) {
+                Some(item) => Action::Refresh(item),
+                None if !is_linked => Action::Tick,
+                None => match linked.get(&id) {
+                    Some(LinkedOutcome::Closed) => Action::Tick,
+                    Some(LinkedOutcome::Open(item)) => Action::Refresh(item),
+                    Some(LinkedOutcome::Unchecked) | None => Action::Keep,
+                },
+            };
+            match action {
+                Action::Tick => {
+                    let n = tx.execute(
+                        "UPDATE todo_items SET ticked_at = ?1, ticked_by = 'source' \
+                         WHERE id = ?2 AND removed_at IS NULL AND closed_at IS NULL \
+                           AND ticked_at IS NULL",
                         (&ts, id),
                     )?;
-                    events::record_in(
-                        tx,
-                        today,
-                        now,
-                        &NewEvent::ClosedInSource(Subject {
-                            source: ItemSource::Gitlab,
-                            reference: Some(reference),
-                            title,
-                        }),
-                    )?;
-                    changed += 1;
+                    if n > 0 {
+                        events::record_in(
+                            tx,
+                            today,
+                            now,
+                            &NewEvent::ClosedInSource(Subject {
+                                source: ItemSource::Gitlab,
+                                reference: Some(reference),
+                                title,
+                            }),
+                        )?;
+                        changed += 1;
+                    }
                 }
-                Some(item) if item.title != title || item.web_url != url => {
-                    tx.execute(
-                        "UPDATE todo_items SET gitlab_title = ?1, gitlab_url = ?2 WHERE id = ?3",
+                Action::Refresh(item) if item.title != title || item.web_url != url => {
+                    changed += tx.execute(
+                        "UPDATE todo_items SET gitlab_title = ?1, gitlab_url = ?2 \
+                         WHERE id = ?3 AND removed_at IS NULL AND closed_at IS NULL \
+                           AND ticked_at IS NULL",
                         (&item.title, &item.web_url, id),
                     )?;
-                    changed += 1;
                 }
-                Some(_) => {}
+                Action::Refresh(_) | Action::Keep => {}
             }
         }
         Ok(changed)

@@ -148,9 +148,9 @@ pub async fn open_issue_note(app: AppHandle, reference: String) -> Result<(), Is
         let todo_title = || {
             let found = app
                 .state::<StoreHandle>()
-                .with_store(today, |s| todo::gitlab_issue_title(s, &reference));
+                .with_store(today, |s| todo::gitlab_issue_note(s, &reference));
             match found {
-                Ok(title) => title,
+                Ok(note) => note.map(|n| n.title),
                 Err(e) => {
                     log::warn!("issue notes: to do lookup failed: {}", e.kind());
                     None
@@ -343,17 +343,22 @@ mod tests {
         let entry = issue(40, "From to do");
         let now = day().and_hms_opt(9, 0, 0).unwrap();
         todo::add_gitlab(&mut store, "account-a", &entry, day(), now, Ok(5)).unwrap();
+        let found = todo::gitlab_issue_note(&mut store, "acme/shop#40").unwrap();
         assert_eq!(
-            todo::gitlab_issue_title(&mut store, "acme/shop#40").unwrap(),
-            Some("From to do".to_string())
+            found.map(|n| (n.title, n.linked)),
+            Some(("From to do".to_string(), false))
         );
         assert_eq!(
-            todo::gitlab_issue_title(&mut store, "acme/shop#41").unwrap(),
+            todo::gitlab_issue_note(&mut store, "acme/shop#41").unwrap(),
             None
         );
 
         let state = GitlabRefreshState::seeded(None, None);
-        let title = |store: &mut Store| todo::gitlab_issue_title(store, "acme/shop#40").unwrap();
+        let title = |store: &mut Store| {
+            todo::gitlab_issue_note(store, "acme/shop#40")
+                .unwrap()
+                .map(|n| n.title)
+        };
         let opener = Fake::new();
 
         // No note yet: nothing is created.

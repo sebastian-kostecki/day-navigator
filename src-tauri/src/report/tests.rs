@@ -48,6 +48,7 @@ fn gitlab_entry(reference: &str, title: &str, url: &str, closed: bool) -> TodoEn
         title: title.into(),
         web_url: Some(url.into()),
         closed_in_source: closed,
+        linked: false,
     }
 }
 

@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::collections::HashMap;
+
 use chrono::{NaiveDate, NaiveDateTime};
 use common::test_store_dir;
 use day_navigator_lib::github::GithubIssue;
@@ -158,9 +160,11 @@ fn reconcile_flow_against_a_real_store() {
         review_requests: Vec::new(),
         hidden_merge_requests: Vec::new(),
     };
-    let n = todo::reconcile_gitlab(&mut store, ACC, &list, day(d1), at(d1, 10)).unwrap();
+    let n = todo::reconcile_gitlab(&mut store, ACC, &list, &HashMap::new(), day(d1), at(d1, 10))
+        .unwrap();
     assert_eq!(n, 2);
-    let n = todo::reconcile_gitlab(&mut store, ACC, &list, day(d1), at(d1, 11)).unwrap();
+    let n = todo::reconcile_gitlab(&mut store, ACC, &list, &HashMap::new(), day(d1), at(d1, 11))
+        .unwrap();
     assert_eq!(n, 0);
     let l = todo::list(&mut store, day(d1), at(d1, 12), Ok(5)).unwrap();
     assert_eq!(l.open_count, 1);
@@ -208,14 +212,16 @@ fn an_item_filtered_out_of_the_view_stays_unticked_when_reconciled_on_the_full_l
     };
 
     // The round reconciles on the full list: nothing ticks.
-    let n = todo::reconcile_gitlab(&mut store, ACC, &full, day(d1), at(d1, 10)).unwrap();
+    let n = todo::reconcile_gitlab(&mut store, ACC, &full, &HashMap::new(), day(d1), at(d1, 10))
+        .unwrap();
     assert_eq!(n, 0);
     let l = todo::list(&mut store, day(d1), at(d1, 11), Ok(5)).unwrap();
     assert_eq!(l.open_count, 2);
     assert!(l.items.iter().all(|i| !i.ticked));
 
     // The filtered view alone would have ticked the filtered-out entry.
-    let n = todo::reconcile_gitlab(&mut store, ACC, &view, day(d1), at(d1, 12)).unwrap();
+    let n = todo::reconcile_gitlab(&mut store, ACC, &view, &HashMap::new(), day(d1), at(d1, 12))
+        .unwrap();
     assert_eq!(n, 1);
 }
 

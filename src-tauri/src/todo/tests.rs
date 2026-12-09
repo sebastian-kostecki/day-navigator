@@ -1521,3 +1521,23 @@ fn issue_note_data_marks_a_linked_entry() {
         None
     );
 }
+
+#[test]
+fn a_half_set_linked_row_stays_listed_unreadable_and_hides_no_other() {
+    let (_t, mut s) = open();
+    let good = pick_linked(&mut s, &linked_gl(1), D1, 8, 5).unwrap();
+    let bad = pick_linked(&mut s, &linked_gl(2), D1, 9, 5).unwrap();
+    s.write::<_, StoreError>(|tx| {
+        tx.execute(
+            "UPDATE todo_items SET gitlab_iid = NULL WHERE id = ?1",
+            [bad],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let read = open_linked(&mut s, ACC).unwrap();
+    assert_eq!(read.len(), 2);
+    assert_eq!(read[0].id, good);
+    assert!(read[0].iid > 0);
+    assert_eq!((read[1].id, read[1].iid), (bad, 0));
+}

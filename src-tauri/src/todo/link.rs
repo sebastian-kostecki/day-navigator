@@ -34,7 +34,8 @@ fn from_read_error(e: GitlabError) -> TodoError {
     match e {
         GitlabError::Unavailable => TodoError::GitlabUnavailable,
         GitlabError::LoggedOut => TodoError::GitlabLoggedOut,
-        // A 404 or 403, a missing `glab`, an unreadable answer: the issue
+        GitlabError::ToolMissing => TodoError::GlabMissing,
+        // A 404 or 403, another failed read, an unreadable answer: the issue
         // cannot be had.
         _ => TodoError::IssueNotFound,
     }
@@ -58,4 +59,25 @@ pub fn read_link(
         item,
         account: gitlab::account_key(config),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_errors_keep_their_own_message() {
+        assert!(matches!(
+            from_read_error(GitlabError::ToolMissing),
+            TodoError::GlabMissing
+        ));
+        assert!(matches!(
+            from_read_error(GitlabError::Unavailable),
+            TodoError::GitlabUnavailable
+        ));
+        assert!(matches!(
+            from_read_error(GitlabError::Failed { exit_code: Some(1) }),
+            TodoError::IssueNotFound
+        ));
+    }
 }

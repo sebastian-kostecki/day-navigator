@@ -34,6 +34,10 @@ pub enum TodoError {
     MergeRequestLink,
     #[error("the link does not point to an issue")]
     NotAnIssueLink,
+    #[error("the gitlab settings block is invalid")]
+    GitlabSettingsInvalid,
+    #[error("glab was not found")]
+    GlabMissing,
     #[error("gitlab is unavailable")]
     GitlabUnavailable,
     #[error("glab is logged out")]
@@ -68,6 +72,8 @@ impl TodoError {
             TodoError::WrongHost => "WrongHost",
             TodoError::MergeRequestLink => "MergeRequestLink",
             TodoError::NotAnIssueLink => "NotAnIssueLink",
+            TodoError::GitlabSettingsInvalid => "GitlabSettingsInvalid",
+            TodoError::GlabMissing => "GlabMissing",
             TodoError::GitlabUnavailable => "GitlabUnavailable",
             TodoError::GitlabLoggedOut => "GitlabLoggedOut",
             TodoError::IssueNotFound => "IssueNotFound",

@@ -575,6 +575,9 @@ fn refresh_loop(app: AppHandle, settings_path: Option<PathBuf>, wake_rx: mpsc::R
     let mut resume_after = None;
     // The merge request whose notes call stopped the last round's MR checks.
     let mut mr_resume_after = None;
+    // The linked "To do" entry whose read ended the last round's linked checks
+    // at the per-round cap.
+    let mut linked_resume_after = None;
     // Whether the last round skipped the MR calls after an issue stop.
     let mut mr_skipped = false;
     // Session memory for new-assignment toasts while the store fails.
@@ -586,6 +589,7 @@ fn refresh_loop(app: AppHandle, settings_path: Option<PathBuf>, wake_rx: mpsc::R
             &runner,
             &mut resume_after,
             &mut mr_resume_after,
+            &mut linked_resume_after,
             &mut mr_skipped,
             &mut session_seen,
         )
@@ -640,12 +644,14 @@ fn refresh_interval(settings_path: &Option<PathBuf>) -> (u32, bool) {
 }
 
 /// Runs one round and returns how long to wait before the next one.
+#[allow(clippy::too_many_arguments)]
 fn refresh_round(
     app: &AppHandle,
     settings_path: &Option<PathBuf>,
     runner: &CliRunner,
     resume_after: &mut Option<u64>,
     mr_resume_after: &mut Option<u64>,
+    linked_resume_after: &mut Option<i64>,
     mr_skipped: &mut bool,
     session_seen: &mut SessionSeen,
 ) -> Duration {
@@ -706,7 +712,9 @@ fn refresh_round(
         config.as_ref(),
         &fetched,
         Local::now().date_naive(),
+        *linked_resume_after,
     );
+    *linked_resume_after = linked_round.resume_after;
 
     // The seen set is written before the gate, so the snapshot of this round
     // carries its NEW flags. One instant for the seen set and `shown_until`.
@@ -985,7 +993,16 @@ pub struct LinkedRound {
     pub outcomes: HashMap<i64, todo::LinkedOutcome>,
     /// The references of the entries that could not be checked.
     pub unchecked: Vec<String>,
+    /// The id of the last entry read when more were left over the cap; the
+    /// next round passes it back so the rest comes first. `None` when every
+    /// absent entry was read.
+    pub resume_after: Option<i64>,
 }
+
+/// The most linked entries read in one round. The "To do" limit (20) bounds
+/// the rest, which follow next round, so a permanently unreadable entry cannot
+/// starve the others.
+const LINKED_READS_PER_ROUND: usize = 10;
 
 /// The round's linked state reads: only after a successful fetch with a config
 /// (the round `reconcile_input` accepts); anything else reads nothing.
@@ -995,9 +1012,12 @@ pub fn check_linked_round(
     config: Option<&GitlabConfig>,
     fetched: &Result<AssignedItems, GitlabError>,
     today: chrono::NaiveDate,
+    resume_after: Option<i64>,
 ) -> LinkedRound {
     match (config, fetched) {
-        (Some(config), Ok(full)) => check_linked(store, runner, config, full, today),
+        (Some(config), Ok(full)) => {
+            check_linked_from(store, runner, config, full, today, resume_after)
+        }
         _ => LinkedRound::default(),
     }
 }
@@ -1016,6 +1036,20 @@ pub fn check_linked(
     full: &AssignedItems,
     today: chrono::NaiveDate,
 ) -> LinkedRound {
+    check_linked_from(store, runner, config, full, today, None)
+}
+
+/// `check_linked` reading at most `LINKED_READS_PER_ROUND` entries, those after
+/// `resume_after` (the previous round's `LinkedRound::resume_after`) first. An
+/// entry left over the cap gets no outcome, so it stays as it is, unflagged.
+pub fn check_linked_from(
+    store: &StoreHandle,
+    runner: &CliRunner,
+    config: &GitlabConfig,
+    full: &AssignedItems,
+    today: chrono::NaiveDate,
+    resume_after: Option<i64>,
+) -> LinkedRound {
     let account = gitlab::account_key(config);
     let entries = match store.with_store(today, |s| todo::open_linked(s, &account)) {
         Ok(entries) => entries,
@@ -1032,10 +1066,21 @@ pub fn check_linked(
         .collect();
     let mut round = LinkedRound::default();
     let (mut read, mut stopped) = (0_u32, false);
-    for entry in entries
+    let mut absent: Vec<&todo::LinkedEntry> = entries
         .iter()
         .filter(|e| !listed.contains(e.reference.as_str()))
-    {
+        .collect();
+    // Those after the cursor first, then the rest.
+    if let Some(cursor) = resume_after {
+        let split = absent.partition_point(|e| e.id <= cursor);
+        absent.rotate_left(split);
+    }
+    let left_over = absent.len().saturating_sub(LINKED_READS_PER_ROUND);
+    absent.truncate(LINKED_READS_PER_ROUND);
+    if left_over > 0 {
+        round.resume_after = absent.last().map(|e| e.id);
+    }
+    for entry in absent {
         let issue = IssueRef::from_stored(entry.project_id, entry.iid);
         let outcome = match issue.filter(|_| !stopped) {
             None => todo::LinkedOutcome::Unchecked,
@@ -1059,7 +1104,7 @@ pub fn check_linked(
     }
     if !round.outcomes.is_empty() {
         log::info!(
-            "gitlab: linked checks: {read} read, {} unchecked",
+            "gitlab: linked checks: {read} read, {} unchecked, {left_over} left",
             round.unchecked.len()
         );
     }

@@ -14,7 +14,9 @@ use chrono::{Local, NaiveDate, NaiveDateTime};
 use common::test_store_dir;
 use day_navigator_lib::cli::{CliRunner, GitlabConfig, GitlabHost};
 use day_navigator_lib::gitlab::{self, AssignedItems, GitlabError, GitlabItem, ItemKind};
-use day_navigator_lib::gitlab_refresh::{LinkedRound, check_linked, check_linked_round};
+use day_navigator_lib::gitlab_refresh::{
+    LinkedRound, check_linked, check_linked_from, check_linked_round,
+};
 use day_navigator_lib::store::StoreHandle;
 use day_navigator_lib::todo::link::read_link;
 use day_navigator_lib::todo::{self, TodoEntry, TodoError, TodoList};
@@ -407,16 +409,62 @@ fn a_failed_round_reads_nothing() {
     env.add_linked("acme/widgets#12", 102, 12);
     let runner = env.runner("gitlab-issue-open");
     let failed: Result<AssignedItems, GitlabError> = Err(GitlabError::Unavailable);
-    let round = check_linked_round(&env.store, &runner, Some(&config()), &failed, today());
+    let round = check_linked_round(&env.store, &runner, Some(&config()), &failed, today(), None);
     assert!(round.outcomes.is_empty() && round.unchecked.is_empty());
     // No config: nothing either, even after a successful fetch.
     let ok: Result<AssignedItems, GitlabError> = Ok(AssignedItems::default());
-    let round = check_linked_round(&env.store, &runner, None, &ok, today());
+    let round = check_linked_round(&env.store, &runner, None, &ok, today(), None);
     assert!(round.outcomes.is_empty());
     assert!(env.calls().is_empty());
 
     // A successful round with a config does read.
-    let round = check_linked_round(&env.store, &runner, Some(&config()), &ok, today());
+    let round = check_linked_round(&env.store, &runner, Some(&config()), &ok, today(), None);
     assert_eq!(round.outcomes.len(), 1);
     assert_eq!(env.calls().len(), 1);
+}
+
+#[test]
+fn reads_are_capped_per_round_and_the_rest_follows_next_round() {
+    let env = env();
+    let ids: Vec<i64> = (1..=12_u64)
+        .map(|n| env.add_linked(&format!("acme/widgets#{n}"), 100 + n, n))
+        .collect();
+    let full = AssignedItems::default();
+    let runner = env.runner("gitlab-issue-404");
+
+    let first = check_linked_from(&env.store, &runner, &config(), &full, today(), None);
+    assert_eq!(first.outcomes.len(), 10);
+    assert_eq!(first.resume_after, Some(ids[9]));
+    assert!(!first.outcomes.contains_key(&ids[10]));
+    assert!(!first.outcomes.contains_key(&ids[11]));
+
+    // The two left over come first next round, then the wrap-around.
+    let second = check_linked_from(
+        &env.store,
+        &runner,
+        &config(),
+        &full,
+        today(),
+        first.resume_after,
+    );
+    assert_eq!(second.outcomes.len(), 10);
+    assert!(second.outcomes.contains_key(&ids[10]));
+    assert!(second.outcomes.contains_key(&ids[11]));
+    assert_eq!(second.resume_after, Some(ids[7]));
+}
+
+#[test]
+fn a_list_within_the_cap_leaves_no_cursor() {
+    let env = env();
+    env.add_linked("acme/widgets#12", 102, 12);
+    let round = check_linked_from(
+        &env.store,
+        &env.runner("gitlab-issue-open"),
+        &config(),
+        &AssignedItems::default(),
+        today(),
+        None,
+    );
+    assert_eq!(round.outcomes.len(), 1);
+    assert_eq!(round.resume_after, None);
 }

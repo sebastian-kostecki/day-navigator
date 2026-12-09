@@ -167,10 +167,13 @@ pub async fn add_todo_gitlab_item(
 pub async fn add_todo_gitlab_link(app: AppHandle, url: String) -> Result<TodoList, TodoError> {
     let path = settings_path(&app);
     let read = blocking(move || {
-        // A missing or invalid `gitlab` block cannot serve a link either.
-        let config = path
-            .as_ref()
-            .and_then(|p| load_gitlab_settings(p).ok().flatten());
+        // A missing `gitlab` block cannot serve a link; an invalid one is
+        // reported as such.
+        let config = match path.as_ref().map(|p| load_gitlab_settings(p)) {
+            None | Some(Ok(None)) => None,
+            Some(Ok(Some(config))) => Some(config),
+            Some(Err(_)) => return Err(TodoError::GitlabSettingsInvalid),
+        };
         super::link::read_link(&CliRunner::system(), config.as_ref(), &url)
     })
     .await;

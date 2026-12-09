@@ -49,6 +49,8 @@ export type TodoError =
   | { kind: "WrongHost" }
   | { kind: "MergeRequestLink" }
   | { kind: "NotAnIssueLink" }
+  | { kind: "GitlabSettingsInvalid" }
+  | { kind: "GlabMissing" }
   | { kind: "GitlabUnavailable" }
   | { kind: "GitlabLoggedOut" }
   | { kind: "IssueNotFound" }

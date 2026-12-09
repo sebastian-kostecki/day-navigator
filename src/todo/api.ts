@@ -66,6 +66,10 @@ export function todoErrorMessage(e: unknown): string {
       return "Z linku można dodać tylko zgłoszenie, nie merge request.";
     case "NotAnIssueLink":
       return "Link nie wskazuje zgłoszenia.";
+    case "GitlabSettingsInvalid":
+      return 'Nieprawidłowy blok "gitlab" w settings.json.';
+    case "GlabMissing":
+      return "Nie znaleziono glab — zainstaluj go i zaloguj się.";
     case "GitlabUnavailable":
       return "GitLab jest niedostępny (VPN?). Spróbuj ponownie.";
     case "GitlabLoggedOut":

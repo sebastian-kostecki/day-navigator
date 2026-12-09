@@ -518,17 +518,17 @@ pub fn open_linked(store: &mut Store, account: &str) -> Result<Vec<LinkedEntry>,
             .collect::<Result<Vec<_>, _>>()?;
         Ok::<_, StoreError>(rows)
     })?;
-    rows.into_iter()
-        .map(|(id, reference, project_id, iid)| {
-            let iid = iid.ok_or_else(corrupt)?;
-            Ok(LinkedEntry {
-                id,
-                reference,
-                project_id: u64::try_from(project_id).map_err(|_| corrupt())?,
-                iid: u64::try_from(iid).map_err(|_| corrupt())?,
-            })
+    // A half-set row (project id without iid) stays in the result with a 0 the
+    // caller cannot read, so it shows as unchecked and never hides the others.
+    Ok(rows
+        .into_iter()
+        .map(|(id, reference, project_id, iid)| LinkedEntry {
+            id,
+            reference,
+            project_id: u64::try_from(project_id).unwrap_or(0),
+            iid: iid.and_then(|n| u64::try_from(n).ok()).unwrap_or(0),
         })
-        .collect()
+        .collect())
 }
 
 /// Picks a GitHub issue (the caller took it from the live snapshot). The

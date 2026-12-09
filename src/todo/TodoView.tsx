@@ -660,15 +660,21 @@ function LinkForm({
 }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const disabled = busy || atLimit || value.trim() === "";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (disabled) return;
+    if (disabled || inFlight.current) return;
+    inFlight.current = true;
     setError(null);
-    const result = await onSubmit(value.trim());
-    if (result === null) setValue("");
-    else setError(result);
+    try {
+      const result = await onSubmit(value.trim());
+      if (result === null) setValue("");
+      else setError(result);
+    } finally {
+      inFlight.current = false;
+    }
   }
 
   return (
@@ -679,8 +685,12 @@ function LinkForm({
           label="Dodaj z linku"
           placeholder="Wklej link do zgłoszenia w GitLabie"
           value={value}
-          disabled={busy}
-          onChange={(e) => setValue(e.target.value)}
+          readOnly={busy}
+          aria-invalid={error !== null}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
         />
         <Button
           type="submit"

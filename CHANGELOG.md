@@ -11,6 +11,25 @@ refuses to publish a version without one (`scripts/release-notes.sh`).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
+### Added
+
+- **Any GitLab issue in "Do zrobienia":** paste an issue link in "Dodaj z linku".
+  The app validates the link, reads the issue through the read-only `glab` CLI
+  and adds it as a linked entry marked "z linku". It ticks only when GitLab
+  reports the issue closed. Issues you are not assigned to work too.
+- Linked entries are re-checked in the GitLab refresh round (at most 10 reads per
+  round); one that could not be checked shows "nie udało się sprawdzić w
+  GitLabie". Linked entries can open or create their issue note.
+- Clear Polish errors for a bad link, a missing `glab`, an unreachable or
+  logged-out GitLab, and an invalid GitLab settings block.
+
+### Changed
+
+- The app data store moves to schema v20 (two nullable columns for the linked
+  project and issue number). A backup is taken as usual.
+
 ## [0.15.1] - 2026-12-09
 
 ### Changed

@@ -102,9 +102,9 @@ fn ids(ids: &[i64]) -> BTreeSet<i64> {
 
 /// The part of the HTML under one section heading, up to the next one.
 fn section<'a>(html: &'a str, heading: &str) -> &'a str {
-    let start = html.find(&format!(">{heading}</h3>")).unwrap();
+    let start = html.find(&format!(">{heading}</h2>")).unwrap();
     let rest = &html[start..];
-    &rest[..rest.find("<h3 ").unwrap_or(rest.len())]
+    &rest[..rest.find("<h2 ").unwrap_or(rest.len())]
 }
 
 #[test]
@@ -192,6 +192,45 @@ fn today_follows_the_selection_and_next_holds_every_open_row() {
 }
 
 #[test]
+fn the_summary_and_the_section_counts_add_up() {
+    let rows = vec![
+        row(1, "otwarta-zaznaczona", RowStatus::Open),
+        row(2, "otwarta-pominieta", RowStatus::Open),
+        row(3, "zrobiona", RowStatus::Done),
+        row(4, "zrodlo", RowStatus::ClosedInSource),
+    ];
+    let mail = compose(day(), &rows, &ids(&[1, 3, 4]), &report_settings()).unwrap();
+    assert!(mail.html.contains(">2 zrobione</b> · "));
+    assert!(mail.html.contains(">1 w toku</b> · 2 dalej</p>"));
+    assert!(section(&mail.html, "Dziś").contains(">3 pozycje</td>"));
+    assert!(section(&mail.html, "Dalej").contains(">2 pozycje</td>"));
+    // Status is told by a marker too, not by colour alone.
+    assert!(section(&mail.html, "Dziś").contains("●</span> Zrobione"));
+    assert!(section(&mail.html, "Dziś").contains("○</span> W toku"));
+}
+
+#[test]
+fn section_counts_use_the_polish_plural() {
+    for (count, expected) in [
+        (1, "1 pozycja"),
+        (3, "3 pozycje"),
+        (5, "5 pozycji"),
+        (12, "12 pozycji"),
+        (22, "22 pozycje"),
+    ] {
+        let rows: Vec<ReportRow> = (1..=count)
+            .map(|id| row(id, "t", RowStatus::Done))
+            .collect();
+        let selected: Vec<i64> = (1..=count).collect();
+        let mail = compose(day(), &rows, &ids(&selected), &report_settings()).unwrap();
+        assert!(
+            section(&mail.html, "Dziś").contains(&format!(">{expected}</td>")),
+            "{expected}"
+        );
+    }
+}
+
+#[test]
 fn an_empty_section_says_so() {
     let rows = vec![row(1, "zrobiona", RowStatus::Done)];
     let mail = compose(day(), &rows, &ids(&[1]), &report_settings()).unwrap();
@@ -269,7 +308,7 @@ fn the_subject_and_heading_carry_the_date() {
     };
     let mail = compose(day(), &rows, &ids(&[]), &settings).unwrap();
     assert_eq!(mail.subject, "Dzień 03.11.2026 (03.11.2026)");
-    assert!(mail.html.contains(">Raport: 03.11.2026</h2>"));
+    assert!(mail.html.contains(">Wtorek, 3 listopada 2026</h1>"));
     assert!(mail.text.starts_with("Raport: 03.11.2026\n"));
 }
 
@@ -298,7 +337,14 @@ fn the_text_part_mirrors_the_html_order() {
          \nAnna\nZespół\n"
     );
     let order = [
-        "Raport:", "Dziś", "pierwsza", "druga", "linia 2", "Dalej", "pierwsza", "Anna",
+        "Raport dnia",
+        "Dziś",
+        "pierwsza",
+        "druga",
+        "linia 2",
+        "Dalej",
+        "pierwsza",
+        "Anna",
     ];
     let mut from = 0;
     for part in order {

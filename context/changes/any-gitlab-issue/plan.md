@@ -514,20 +514,20 @@ v20 adds two nullable columns. Existing entries stay non-linked and behave exact
 
 #### Automated
 
-- [x] 3.1 cargo test passes with command-flow, round linked-check and open_note linked tests
-- [x] 3.2 cargo clippy and cargo fmt --check pass
+- [x] 3.1 cargo test passes with command-flow, round linked-check and open_note linked tests — 891067c
+- [x] 3.2 cargo clippy and cargo fmt --check pass — 891067c
 
 ### Phase 4: UI and documents
 
 #### Automated
 
-- [ ] 4.1 npm run lint, format:check and build pass
-- [ ] 4.2 cargo fmt --check, clippy and cargo test pass
+- [x] 4.1 npm run lint, format:check and build pass
+- [x] 4.2 cargo fmt --check, clippy and cargo test pass
 
 #### Manual
 
-- [ ] 4.3 An unassigned issue added by link survives a refresh round with Z LINKU
-- [ ] 4.4 MR, wrong host, closed, missing and offline links show their message and add nothing
-- [ ] 4.5 A linked issue closed in GitLab ticks itself within one round
-- [ ] 4.6 Clicking a linked issue title creates or opens its Obsidian note
-- [ ] 4.7 Limit hint and already-on-list message match the picker
+- [x] 4.3 An unassigned issue added by link survives a refresh round with Z LINKU
+- [x] 4.4 MR, wrong host, closed, missing and offline links show their message and add nothing
+- [x] 4.5 A linked issue closed in GitLab ticks itself within one round
+- [x] 4.6 Clicking a linked issue title creates or opens its Obsidian note
+- [x] 4.7 Limit hint and already-on-list message match the picker

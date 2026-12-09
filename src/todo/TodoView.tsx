@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  Field,
   Flag,
   ItemRow,
   Notice,
@@ -136,6 +137,7 @@ export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
     refresh,
     addOwn,
     addGitlab,
+    addGitlabLink,
     addGithub,
     setTicked,
     remove,
@@ -221,6 +223,15 @@ export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
     }
   }
 
+  /** Pasted-link form: resolves to an inline error message, or null on success. */
+  async function addLink(url: string): Promise<string | null> {
+    setNotice(null);
+    setBusy(true);
+    const result = await addGitlabLink(url);
+    setBusy(false);
+    return result;
+  }
+
   const summary: ReactNode = (
     <>
       <StatStrip items={summaryStats({ timer, nowMs, month, health, healthError })} />
@@ -302,6 +313,8 @@ export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
     gitlabState === "notConfigured";
   const unverified = gitlabDown && list.items.some((i) => !i.ticked && i.entry.kind === "gitlab");
 
+  const linkedUnchecked = new Set(snapshot?.linkedUnchecked ?? []);
+
   const githubState = githubSnapshot?.state.state ?? null;
   const githubDown =
     githubLoadError !== null ||
@@ -346,6 +359,12 @@ export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
       flags.push({ text: "zamknięte w GitLabie", tone: "info" });
     } else if (entry.kind === "github" && entry.closedInSource) {
       flags.push({ text: "zamknięte w GitHubie", tone: "info" });
+    }
+    if (entry.kind === "gitlab" && entry.linked) {
+      flags.push({ text: "z linku", tone: "info" });
+      if (!item.ticked && linkedUnchecked.has(entry.reference)) {
+        flags.push({ text: "nie udało się sprawdzić w GitLabie", tone: "change" });
+      }
     }
     const [first, ...rest] = flags;
 
@@ -571,6 +590,7 @@ export default function TodoView({ onOpenMail }: { onOpenMail: () => void }) {
         }
         onAddOwn={(id) => void act(() => addOwn(id))}
         onAddGitlab={(item) => void act(() => addGitlab(item.kind, item.reference))}
+        onAddLink={addLink}
         onAddGithub={(issue) => void act(() => addGithub(issue.reference))}
       />
 
@@ -626,6 +646,59 @@ function GroupHead({ name, count }: { name: string; count: string | null }) {
   );
 }
 
+/** "Dodaj z linku": one line, Rust decides whether the pasted link is valid. */
+function LinkForm({
+  busy,
+  atLimit,
+  limit,
+  onSubmit,
+}: {
+  busy: boolean;
+  atLimit: boolean;
+  limit: number | null;
+  onSubmit: (url: string) => Promise<string | null>;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const disabled = busy || atLimit || value.trim() === "";
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (disabled) return;
+    setError(null);
+    const result = await onSubmit(value.trim());
+    if (result === null) setValue("");
+    else setError(result);
+  }
+
+  return (
+    <form className="todo-link" onSubmit={(e) => void submit(e)}>
+      <div className="todo-link-row">
+        <Field
+          grow
+          label="Dodaj z linku"
+          placeholder="Wklej link do zgłoszenia w GitLabie"
+          value={value}
+          disabled={busy}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button
+          type="submit"
+          disabled={disabled}
+          title={limit !== null && atLimit ? `Limit ${limit} otwartych pozycji` : undefined}
+        >
+          Dodaj
+        </Button>
+      </div>
+      {error && (
+        <Notice tone="error" inset>
+          {error}
+        </Notice>
+      )}
+    </form>
+  );
+}
+
 function Picker({
   list,
   onList,
@@ -651,6 +724,7 @@ function Picker({
   githubStatus,
   onAddOwn,
   onAddGitlab,
+  onAddLink,
   onAddGithub,
 }: {
   list: TodoList;
@@ -679,6 +753,7 @@ function Picker({
   githubStatus: SourceStatus | null;
   onAddOwn: (taskId: number) => void;
   onAddGitlab: (item: GitlabItem) => void;
+  onAddLink: (url: string) => Promise<string | null>;
   onAddGithub: (issue: GithubIssue) => void;
 }) {
   const gitlabCandidates = gitlabItems.filter((i) => !onList.has(gitlabKey(i.kind, i.reference)));
@@ -708,6 +783,7 @@ function Picker({
       className="todo-pick"
       meta={`${total} ${plural(total, "pozycja", "pozycje", "pozycji")}`}
     >
+      <LinkForm busy={busy} atLimit={atLimit} limit={list.limit} onSubmit={onAddLink} />
       <div className="todo-pick-groups">
         <div className="todo-pick-group">
           <GroupHead

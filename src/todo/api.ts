@@ -15,6 +15,10 @@ export function addTodoGitlabItem(itemKind: ItemKind, reference: string): Promis
   return invoke<TodoList>("add_todo_gitlab_item", { itemKind, reference });
 }
 
+export function addTodoGitlabLink(url: string): Promise<TodoList> {
+  return invoke<TodoList>("add_todo_gitlab_link", { url });
+}
+
 export function addTodoGithubItem(reference: string): Promise<TodoList> {
   return invoke<TodoList>("add_todo_github_item", { reference });
 }
@@ -54,6 +58,24 @@ export function todoErrorMessage(e: unknown): string {
       return "Lista jest nieaktualna — odśwież i spróbuj ponownie.";
     case "NotFound":
       return "Pozycja nie istnieje — lista została odświeżona.";
+    case "InvalidLink":
+      return "To nie jest link do zgłoszenia w GitLabie.";
+    case "WrongHost":
+      return "Link prowadzi poza GitLab z ustawień.";
+    case "MergeRequestLink":
+      return "Z linku można dodać tylko zgłoszenie, nie merge request.";
+    case "NotAnIssueLink":
+      return "Link nie wskazuje zgłoszenia.";
+    case "GitlabUnavailable":
+      return "GitLab jest niedostępny (VPN?). Spróbuj ponownie.";
+    case "GitlabLoggedOut":
+      return "glab nie jest zalogowany.";
+    case "IssueNotFound":
+      return "Nie znaleziono zgłoszenia albo brak do niego dostępu.";
+    case "IssueClosed":
+      return "To zgłoszenie jest już zamknięte w GitLabie.";
+    case "GitlabNotConfigured":
+      return "GitLab nie jest skonfigurowany w ustawieniach.";
     case "Background":
       return "Zadanie w tle nie powiodło się — spróbuj ponownie.";
     default:

@@ -12,6 +12,8 @@ export type TodoEntry =
       title: string;
       webUrl: string | null;
       closedInSource: boolean;
+      /** Added from a pasted link rather than the assigned list. */
+      linked: boolean;
     }
   | {
       kind: "github";
@@ -42,6 +44,15 @@ export type TodoError =
   | { kind: "NotFound" }
   | { kind: "NotInGitlabList" }
   | { kind: "NotInGithubList" }
+  | { kind: "GitlabNotConfigured" }
+  | { kind: "InvalidLink" }
+  | { kind: "WrongHost" }
+  | { kind: "MergeRequestLink" }
+  | { kind: "NotAnIssueLink" }
+  | { kind: "GitlabUnavailable" }
+  | { kind: "GitlabLoggedOut" }
+  | { kind: "IssueNotFound" }
+  | { kind: "IssueClosed" }
   | { kind: "SettingsInvalid" }
   | { kind: "ConfigDirUnresolved" }
   | { kind: "Background" };

@@ -186,6 +186,7 @@ const ON_LIST: TodoItem = {
     title: ALL_FLAGS.title,
     webUrl: ALL_FLAGS.webUrl,
     closedInSource: false,
+    linked: false,
   },
 };
 

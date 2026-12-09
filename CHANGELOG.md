@@ -11,6 +11,17 @@ refuses to publish a version without one (`scripts/release-notes.sh`).
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-09
+
+### Changed
+
+- **Raport dnia:** a calmer look for the mail's HTML part. The date reads in
+  Polish words under a "Raport dnia" label, with a summary line (done, in
+  progress, next). Each section shows its count; rows drop the grid and the
+  number column, keep the reference and the title on one line with the note
+  below, and in "Dziś" show the status as a dot and a word. The subject, the
+  plain-text part and which entries go where are unchanged.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

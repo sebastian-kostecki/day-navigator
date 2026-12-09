@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde::Serialize;
 
 use super::ReportError;
@@ -21,26 +21,57 @@ const TODAY_HEADING: &str = "Dziś";
 const NEXT_HEADING: &str = "Dalej";
 const NO_ROWS: &str = "Brak pozycji.";
 
-// Inline styles only: mail clients drop style sheets.
-const BODY_STYLE: &str = "margin:0;padding:20px;font-family:Segoe UI,Arial,sans-serif;     font-size:14px;line-height:1.6;color:#333333;background:#ffffff";
-const PAGE_STYLE: &str = "max-width:800px;margin:0 auto";
+const LABEL: &str = "Raport dnia";
+const WEEKDAYS: [&str; 7] = [
+    "Poniedziałek",
+    "Wtorek",
+    "Środa",
+    "Czwartek",
+    "Piątek",
+    "Sobota",
+    "Niedziela",
+];
+const MONTHS: [&str; 12] = [
+    "stycznia",
+    "lutego",
+    "marca",
+    "kwietnia",
+    "maja",
+    "czerwca",
+    "lipca",
+    "sierpnia",
+    "września",
+    "października",
+    "listopada",
+    "grudnia",
+];
+
+// Inline styles only: mail clients drop style sheets. Tables, not flex, for
+// the layout: Outlook lays mail out with Word.
+const BODY_STYLE: &str = "margin:0;padding:24px 12px;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1f2328;background:#ffffff";
+const PAGE_STYLE: &str = "max-width:640px;margin:0 auto";
+const LABEL_STYLE: &str =
+    "margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#6a717c";
 const TITLE_STYLE: &str =
-    "margin:0 0 20px 0;padding:14px 16px;background:#f2f2f2;     border-radius:5px;font-size:20px";
-const HEADING_STYLE: &str =
-    "margin:0 0 8px 0;padding:8px 12px;background:#f2f2f2;     border-radius:5px;font-size:16px";
-const TABLE_STYLE: &str = "width:100%;border-collapse:collapse;margin:0 0 24px 0";
-const HEADER_STYLE: &str = "border:1px solid #dddddd;padding:8px 10px;background:#fafafa;     text-align:left;font-size:12px;color:#666666";
+    "margin:2px 0 6px 0;font-size:26px;font-weight:600;line-height:1.3;color:#111418";
+const SUMMARY_STYLE: &str = "margin:0 0 28px 0;color:#4b525c";
+const TABLE_STYLE: &str = "width:100%;border-collapse:collapse;margin:0 0 32px 0";
+const HEAD_CELL_STYLE: &str =
+    "border-bottom:2px solid #1f2328;padding:0 0 6px 0;text-align:left;vertical-align:bottom";
+const HEADING_STYLE: &str = "margin:0;font-size:15px;font-weight:600;color:#1f2328";
+const COUNT_STYLE: &str = "border-bottom:2px solid #1f2328;padding:0 0 6px 16px;text-align:right;vertical-align:bottom;white-space:nowrap;font-size:12px;color:#6a717c";
 const CELL_STYLE: &str =
-    "border:1px solid #dddddd;padding:8px 10px;text-align:left;vertical-align:top";
-const NUMBER_STYLE: &str = "width:32px";
-const STATUS_STYLE: &str = "width:1%;white-space:nowrap";
-const BADGE_STYLE: &str =
-    "display:inline-block;padding:1px 8px;border-radius:5px;font-size:12px;color:#ffffff";
-const LINK_STYLE: &str = "color:#0b66c3;text-decoration:none";
-const REFERENCE_STYLE: &str = "color:#777777";
-const NOTE_STYLE: &str = "margin-top:4px;font-size:13px;color:#666666";
-const EMPTY_STYLE: &str = "margin:0 0 24px 0;padding:0 12px;color:#777777";
-const FOOTER_STYLE: &str = "margin:0;color:#888888";
+    "border-bottom:1px solid #e4e6ea;padding:12px 0;text-align:left;vertical-align:top";
+const NEXT_CELL_STYLE: &str =
+    "border-bottom:1px solid #e4e6ea;padding:9px 0;text-align:left;vertical-align:top";
+const STATUS_STYLE: &str = "border-bottom:1px solid #e4e6ea;padding:12px 0 12px 16px;text-align:right;vertical-align:top;white-space:nowrap;font-size:13px";
+const MARKER_STYLE: &str = "font-size:10px";
+const LINK_STYLE: &str = "color:#1a56a8;text-decoration:none";
+const REFERENCE_STYLE: &str =
+    "font-family:Consolas,Menlo,monospace;font-size:12px;color:#6a717c;margin-right:6px";
+const NOTE_STYLE: &str = "margin-top:2px;font-size:13px;color:#5b626c";
+const EMPTY_STYLE: &str = "padding:12px 0;color:#6a717c";
+const FOOTER_STYLE: &str = "margin:0;font-size:13px;color:#6a717c";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,11 +91,20 @@ impl RowStatus {
         }
     }
 
-    /// The badge's background, dark enough for white text.
+    /// The status text's colour, readable on white (over 4.5:1).
     fn color(self) -> &'static str {
         match self {
-            RowStatus::Done | RowStatus::ClosedInSource => "#2e7d32",
-            RowStatus::Open => "#b26a00",
+            RowStatus::Done | RowStatus::ClosedInSource => "#1e7a3a",
+            RowStatus::Open => "#a35a00",
+        }
+    }
+
+    /// A filled dot for done, an empty one for open: the status is not told
+    /// by colour alone.
+    fn marker(self) -> &'static str {
+        match self {
+            RowStatus::Done | RowStatus::ClosedInSource => "●",
+            RowStatus::Open => "○",
         }
     }
 }
@@ -192,7 +232,7 @@ pub fn compose(
     let heading = format!("Raport: {}", date_text(day));
     Ok(ReportMail {
         subject: render_subject(&settings.subject, day),
-        html: html(&heading, &today, &next, &settings.footer),
+        html: html(day, &today, &next, &settings.footer),
         text: text(&heading, &today, &next, &settings.footer),
         done_count: today.iter().filter(|r| r.status != RowStatus::Open).count() as u32,
         next_count: next.len() as u32,
@@ -201,6 +241,23 @@ pub fn compose(
 
 fn date_text(day: NaiveDate) -> String {
     day.format(DATE_FORMAT).to_string()
+}
+
+/// "Wtorek, 3 listopada 2026": the weekday, day, month and year in Polish.
+fn long_date(day: NaiveDate) -> String {
+    let weekday = WEEKDAYS[day.weekday().num_days_from_monday() as usize];
+    let month = MONTHS[day.month0() as usize];
+    format!("{weekday}, {} {month} {}", day.day(), day.year())
+}
+
+/// "1 pozycja", "3 pozycje", "5 pozycji", "22 pozycje".
+fn positions(count: usize) -> String {
+    let word = match (count % 10, count % 100) {
+        _ if count == 1 => "pozycja",
+        (2..=4, tens) if !(12..=14).contains(&tens) => "pozycje",
+        _ => "pozycji",
+    };
+    format!("{count} {word}")
 }
 
 /// The one HTML escape, safe in text and in a quoted attribute.
@@ -229,11 +286,24 @@ fn https_url(row: &ReportRow) -> Option<&str> {
     row.web_url.as_deref().filter(|u| u.starts_with("https://"))
 }
 
-fn html(heading: &str, today: &[&ReportRow], next: &[&ReportRow], footer: &str) -> String {
-    let mut out = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>         <body style=\"{BODY_STYLE}\"><div style=\"{PAGE_STYLE}\">         <h2 style=\"{TITLE_STYLE}\">{}</h2>",
-        escape(heading)
-    );
+fn html(day: NaiveDate, today: &[&ReportRow], next: &[&ReportRow], footer: &str) -> String {
+    let done = today.iter().filter(|r| r.status != RowStatus::Open).count();
+    let mut out = String::from("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>");
+    out.push_str(&format!(
+        "<body style=\"{BODY_STYLE}\"><div style=\"{PAGE_STYLE}\">"
+    ));
+    out.push_str(&format!("<p style=\"{LABEL_STYLE}\">{LABEL}</p>"));
+    out.push_str(&format!(
+        "<h1 style=\"{TITLE_STYLE}\">{}</h1>",
+        escape(&long_date(day))
+    ));
+    out.push_str(&format!(
+        "<p style=\"{SUMMARY_STYLE}\"><b style=\"color:{}\">{done} zrobione</b> · <b style=\"color:{}\">{} w toku</b> · {} dalej</p>",
+        RowStatus::Done.color(),
+        RowStatus::Open.color(),
+        today.len() - done,
+        next.len()
+    ));
     html_section(&mut out, TODAY_HEADING, today, true);
     html_section(&mut out, NEXT_HEADING, next, false);
     if !footer.trim().is_empty() {
@@ -246,26 +316,30 @@ fn html(heading: &str, today: &[&ReportRow], next: &[&ReportRow], footer: &str) 
     out
 }
 
+/// One table: the heading with the row count, then a row per entry with the
+/// reference and the title on one line and, in "Dziś", the status on the right.
 fn html_section(out: &mut String, heading: &str, rows: &[&ReportRow], with_status: bool) {
-    out.push_str(&format!("<h3 style=\"{HEADING_STYLE}\">{heading}</h3>"));
+    out.push_str(&format!("<table style=\"{TABLE_STYLE}\"><tr>"));
+    out.push_str(&format!(
+        "<td style=\"{HEAD_CELL_STYLE}\"><h2 style=\"{HEADING_STYLE}\">{heading}</h2></td>"
+    ));
+    out.push_str(&format!(
+        "<td style=\"{COUNT_STYLE}\">{}</td></tr>",
+        positions(rows.len())
+    ));
     if rows.is_empty() {
-        out.push_str(&format!("<p style=\"{EMPTY_STYLE}\">{NO_ROWS}</p>"));
+        out.push_str(&format!(
+            "<tr><td colspan=\"2\" style=\"{EMPTY_STYLE}\">{NO_ROWS}</td></tr></table>"
+        ));
         return;
     }
-    out.push_str(&format!(
-        "<table style=\"{TABLE_STYLE}\"><tr>         <th style=\"{HEADER_STYLE};{NUMBER_STYLE}\">No</th>         <th style=\"{HEADER_STYLE}\">Zadanie</th>"
-    ));
-    if with_status {
-        out.push_str(&format!(
-            "<th style=\"{HEADER_STYLE};{STATUS_STYLE}\">Status</th>"
-        ));
-    }
-    out.push_str("</tr>");
-    for (index, row) in rows.iter().enumerate() {
-        out.push_str(&format!(
-            "<tr><td style=\"{CELL_STYLE};{NUMBER_STYLE}\">{}</td><td style=\"{CELL_STYLE}\">",
-            index + 1
-        ));
+    let (cell, span) = if with_status {
+        (CELL_STYLE, "")
+    } else {
+        (NEXT_CELL_STYLE, " colspan=\"2\"")
+    };
+    for row in rows {
+        out.push_str(&format!("<tr><td{span} style=\"{cell}\">"));
         if let Some(reference) = &row.reference {
             out.push_str(&format!(
                 "<span style=\"{REFERENCE_STYLE}\">{}</span> ",
@@ -289,8 +363,9 @@ fn html_section(out: &mut String, heading: &str, rows: &[&ReportRow], with_statu
         out.push_str("</td>");
         if with_status {
             out.push_str(&format!(
-                "<td style=\"{CELL_STYLE};{STATUS_STYLE}\">                 <span style=\"{BADGE_STYLE};background:{}\">{}</span></td>",
+                "<td style=\"{STATUS_STYLE};color:{}\"><span style=\"{MARKER_STYLE}\">{}</span> {}</td>",
                 row.status.color(),
+                row.status.marker(),
                 row.status.label()
             ));
         }
